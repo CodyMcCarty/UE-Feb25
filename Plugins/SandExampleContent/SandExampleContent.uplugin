@@ -1,0 +1,24 @@
+{
+	"FileVersion": 3,
+	"Version": 1,
+	"VersionName": "1.0",
+	"FriendlyName": "SandExampleContent",
+	"Description": "A collection of content",
+	"Category": "Other",
+	"CreatedBy": "Cody McCarty",
+	"CreatedByURL": "",
+	"DocsURL": "",
+	"MarketplaceURL": "",
+	"SupportURL": "",
+	"CanContainContent": true,
+	"IsBetaVersion": false,
+	"IsExperimentalVersion": false,
+	"Installed": false,
+	"Modules": [
+		{
+			"Name": "SandExampleContent",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		}
+	]
+}
