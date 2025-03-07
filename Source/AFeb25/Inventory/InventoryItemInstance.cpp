@@ -39,6 +39,15 @@ bool UInventoryItemInstance::HasStatTag(FGameplayTag Tag) const
 	return StatTags.ContainsTag(Tag);
 }
 
+FIntPoint UInventoryItemInstance::GetItemSize() const
+{
+	if (ItemDef)
+	{
+		return GetDefault<UInventoryItemDefinition>(ItemDef)->ItemSize;
+	}
+	return FIntPoint::NoneValue;
+}
+
 void UInventoryItemInstance::SetItemDef(TSubclassOf<UInventoryItemDefinition> InDef)
 {
 	ItemDef = InDef;

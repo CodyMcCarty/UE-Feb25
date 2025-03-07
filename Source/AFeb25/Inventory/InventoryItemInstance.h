@@ -20,6 +20,7 @@ class AFEB25_API UInventoryItemInstance : public UObject
 	GENERATED_BODY()
 
 public:
+	
 	UInventoryItemInstance(const FObjectInitializer& ObjectInitializer = FObjectInitializer::Get());
 	virtual bool IsSupportedForNetworking() const override { return true; }
 
@@ -38,6 +39,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category=Inventory)
 	bool HasStatTag(FGameplayTag Tag) const;
 
+	UFUNCTION(BlueprintCallable, Category=Inventory)
+	FIntPoint GetItemSize() const;
+
 	TSubclassOf<UInventoryItemDefinition> GetItemDef() const { return ItemDef; }
 	void SetItemDef(TSubclassOf<UInventoryItemDefinition> InDef);
 
@@ -51,14 +55,14 @@ public:
 	}
 
 protected:
+	/** Represents per instance properties or states such as ammo in magazine, durability, cooldown counts  */
 	UPROPERTY(Replicated)
 	FGameplayTagStackContainer StatTags;
 
-	// The item definition
 	UPROPERTY(Replicated)
 	TSubclassOf<UInventoryItemDefinition> ItemDef;
 
 private:
 	/** Allows `FInventoryList` to directly access private properties for serialization and replication. */
-    friend struct FInventoryList;
+    friend struct FInventoryFastList;
 };
