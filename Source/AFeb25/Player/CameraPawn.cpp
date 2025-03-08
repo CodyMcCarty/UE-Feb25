@@ -71,7 +71,6 @@ void ACameraPawn::NotifyControllerChanged()
 	if (IsLocallyControlled())
 	{
 		GetWorldTimerManager().SetTimer(TraceForCameraHeight_TimerHandle, this, &ThisClass::TraceForCameraHeight_Timer, 1 / TraceForCameraHeight_TimerFreq, true);
-
 	}
 
 	Super::NotifyControllerChanged(); //~calls delegates. and updates PreviousController
@@ -128,7 +127,6 @@ void ACameraPawn::BeginPlay()
 	// 	SpringArmRot.Normalize();
 	// 	SpringArmComp->SetRelativeRotation(SpringArmRot);
 	// }
-	
 }
 
 // todo: DeltaTime with pause
@@ -136,12 +134,6 @@ void ACameraPawn::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 
-	// FVector Location = GetActorLocation(); // todo: move to end and make const for better read.
-	// FRotator Rotator = GetControlRotation();
-
-	// these are normally set elsewhere, but are here for debug reasons.
-	// MoveSpeed = 800.f;
-	SpringArmComp->CameraLagSpeed = 3.f;
 
 	if (IsLocallyControlled()) //Controller && Controller->IsLocalPlayerController())
 	{
@@ -154,30 +146,23 @@ void ACameraPawn::Tick(float DeltaTime)
 		FVector Velocity = InputVector * MoveSpeed * DeltaTime;
 		TransformSnapshot.Location += Velocity;
 
-		//~Rotation
-		// double Pitch = FMath::FInterpTo(GetActorRotation().Pitch, TransformSnapshot.Rotation.Pitch, DeltaTime, SpringArmComp->CameraRotationLagSpeed);
-		// FRotator SpringArmRot = SpringArmComp->GetRelativeRotation();
-		// Pitch = FMath::Clamp(Pitch, -80, 0);
-		// FRotator NewRotation(Pitch, 0, 0);
-		// SpringArmComp->SetRelativeRotation(NewRotation);
-		// SpringArmComp->SetRelativeRotation(NewRotation);
-		// FRotator RelativeRotation = SpringArmComp->GetRelativeRotation();
-		// FRotator ComponentRotation = SpringArmComp->GetComponentRotation();
-		// FRotator DesiredRotation = SpringArmComp->GetDesiredRotation();
-		// FRotator TargetRotation = SpringArmComp->GetTargetRotation();
-		// Pitch = FMath::Clamp(Pitch, 280, 355); // CR=280 355 SArmRot= -80 -5
+		// clamps: Normalized|Denormalized LookAtGround=-85|275, 45=-45|315 ,StraitAhead=0|0, slighlyUp=10|10
 
-		// FRotator Rotation = TransformSnapshot.Rotation;
-		TransformSnapshot.Rotation = GetControlRotation();
-		double TargetPitch = FRotator::NormalizeAxis(TransformSnapshot.Rotation.Pitch);
-		TargetPitch = FMath::Clamp(TargetPitch, -80, -1); // todo: un-hardcode
-		FRotator SpringArmRotation = SpringArmComp->GetRelativeRotation();
-		SpringArmRotation.Pitch = FMath::FInterpTo(SpringArmRotation.Pitch, TargetPitch, DeltaTime, SpringArmComp->CameraRotationLagSpeed);
-		SpringArmComp->SetRelativeRotation(SpringArmRotation);
+		FRotator ControlRot = GetControlRotation().GetNormalized();
+		ControlRot.Pitch = FMath::Clamp(ControlRot.Pitch, -85, 10);
+		Controller->SetControlRotation(ControlRot.GetDenormalized());
+		
+		FRotator CurrentRot(SpringArmComp->GetRelativeRotation().Pitch, GetActorRotation().Yaw, 0);
+		FRotator TargetRot = FRotator(FMath::QInterpTo(FQuat(CurrentRot), FQuat(ControlRot), DeltaTime, SpringArmComp->CameraRotationLagSpeed));
 
-		// Rotation.Normalize();
-		// FQuat Quat = FQuat(FRotator(Pitch, 0, 0));
-		// Rotation.Pitch = FMath::UnwindDegrees(Rotation.Pitch + 360);
+		FRotator TargetSpringArmRot(TargetRot.Pitch, 0, 0);
+		SpringArmComp->SetRelativeRotation(TargetSpringArmRot);
+		FRotator Debug_SpringArmRot = SpringArmComp->GetRelativeRotation();
+
+
+		FRotator TargetActorRot(0, TargetRot.Yaw, 0);
+		SetActorRotation(TargetActorRot);
+
 
 		if (GetLocalRole() == ROLE_AutonomousProxy)
 		{
@@ -187,25 +172,12 @@ void ACameraPawn::Tick(float DeltaTime)
 	else
 	{
 		bDebug_IsRunningNonPlayerTickLogic = true;
-		// DeltaLocation = FMath::VInterpTo(GetActorLocation(), TransformSnapshot.Location, DeltaTime, SpringArmComp->CameraLagSpeed);
-		// DeltaLocation = DeltaLocation - GetActorLocation();
-		// NewLocation = TransformSnapshot.Location;
-		// Rotator = TransformSnapshot.Rotation;
 	}
 
 	const FVector ActorLocation = GetActorLocation();
 	FVector TargetLocation = FMath::VInterpTo(ActorLocation, TransformSnapshot.Location, DeltaTime, SpringArmComp->CameraLagSpeed);
 	SetActorLocation(TargetLocation);
 
-	// double Yaw = FMath::FInterpTo(GetActorRotation().Yaw, TransformSnapshot.Rotation.Yaw, DeltaTime, SpringArmComp->CameraRotationLagSpeed);
-	// // FRotator Rotation = FMath::RInterpTo(GetActorRotation(), TransformSnapshot.Rotation, DeltaTime, SpringArmComp->CameraRotationLagSpeed);
-	const FRotator ActorRotation = GetActorRotation();
-	double TargetYaw = FRotator::NormalizeAxis(TransformSnapshot.Rotation.Yaw);
-	double YawDiff = FRotator::NormalizeAxis(TargetYaw - ActorRotation.Yaw);
-	double NewYaw = FMath::FInterpTo(ActorRotation.Yaw, ActorRotation.Yaw + YawDiff, DeltaTime, SpringArmComp->CameraRotationLagSpeed);
-	// TargetYaw = FMath::FInterpTo(ActorRotation.Yaw, TargetYaw, DeltaTime, SpringArmComp->CameraRotationLagSpeed);
-	// TargetYaw = FMath::FixedTurn(ActorRotation.Yaw, TargetYaw, SpringArmComp->CameraRotationLagSpeed * DeltaTime);
-	SetActorRotation(FRotator(0, NewYaw, 0));
 
 	UWorld* World = GetWorld();
 	if (bDebugCamPawn && World)
@@ -222,8 +194,9 @@ void ACameraPawn::Tick(float DeltaTime)
 		GEngine->AddOnScreenDebugMessage(1, DeltaTime, FColor::Emerald, FString::Printf(TEXT("GetControlRotation()=%s"), *GetControlRotation().ToCompactString()));
 		DrawDebugCone(World, ActorLocation, GetActorForwardVector(), 175.f, 0.7f, 0.f, 8, FColor::Orange);
 		DrawDebugCone(World, ActorLocation, SpringArmComp->GetForwardVector(), 225.f, 0.7f, 0.f, 8, FColor::Red);
-		GEngine->AddOnScreenDebugMessage(2, DeltaTime, FColor::Emerald, FString::Printf(TEXT("SpringArmComp->GetRelativeRotation()=%s"), *SpringArmComp->GetRelativeRotation().ToCompactString()));
-		GEngine->AddOnScreenDebugMessage(3, DeltaTime, FColor::Emerald, FString::Printf(TEXT("TransformSnapshot.Rotation=%s"), *TransformSnapshot.Rotation.ToCompactString()));
+		GEngine->AddOnScreenDebugMessage(2, DeltaTime, FColor::Emerald, FString::Printf(TEXT("GetActorRotation()=%s"), *GetActorRotation().ToCompactString()));
+		GEngine->AddOnScreenDebugMessage(3, DeltaTime, FColor::Emerald, FString::Printf(TEXT("SpringArmComp->GetRelativeRotation()=%s"), *SpringArmComp->GetRelativeRotation().ToCompactString()));
+		GEngine->AddOnScreenDebugMessage(4, DeltaTime, FColor::Emerald, FString::Printf(TEXT("TransformSnapshot.Rotation=%s"), *TransformSnapshot.Rotation.ToCompactString()));
 		// DrawDebugLine(World, SpringArmComp->GetComponentLocation(), FVector::ZeroVector, FColor::Red);
 	}
 }
@@ -307,13 +280,7 @@ void ACameraPawn::Rotate(FVector2D& AddRotation, const float Multiplier/*-1.f*/)
 {
 	AddRotation *= Multiplier;
 	AddControllerYawInput(AddRotation.X);
-
-	FRotator ControlRotation = GetControlRotation();
-	double TargetPitch = ControlRotation.Pitch + AddRotation.Y;
-	TargetPitch = FMath::Clamp(TargetPitch, 280, 359); // 280 to 355 todo: un-hardcode
-	ControlRotation.Pitch = TargetPitch;
-	Controller->SetControlRotation(ControlRotation);
-	// AddControllerPitchInput(AddRotation.Y);
+	AddControllerPitchInput(AddRotation.Y);
 }
 
 void ACameraPawn::SetInputModeDefaultAndRestoreMousePos()
