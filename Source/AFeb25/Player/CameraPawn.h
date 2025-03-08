@@ -31,7 +31,8 @@ struct FTransformSnapshot
 	FVector Location{FVector::ZeroVector};
 
 	UPROPERTY()
-	FRotator Rotation{FRotator::ZeroRotator};
+	double Yaw{0};
+	// FRotator Rotation{FRotator::ZeroRotator};
 
 	/** Is used to compare out of data packets. We only want the most recent transform. Increment this to compare. */
 	UPROPERTY()
@@ -103,9 +104,9 @@ protected:
 	UPROPERTY(EditDefaultsOnly, meta=(Units="times", ClampMin=0.1f, ClampMax=60.f, UIMin=10.f, UIMax=30.f))
 	float SendTransform_TimerFreq{30.f}; // todo: how low can I make this? What are reasonable nums? Make a setter to change durring play.
 
-	
+	/** The length of the SpringArm after interpolation. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category=Camera)
-	float ArmLength;
+	float TargetArmLength;
 	
 	/** If bEnableCameraRotationLag is true, controls how quickly camera reaches target position. Low values are slower (more lag), high values are faster (less lag), while zero is instant (no lag). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category=Lag, meta=(editcondition = "bEnableCameraZoomLag", ClampMin="0", UIMin = "0", UIMax = "50")) // todo: use reasonable UI values.

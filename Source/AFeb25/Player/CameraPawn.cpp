@@ -14,7 +14,6 @@
 #include "Kismet/GameplayStatics.h"
 #include "Net/UnrealNetwork.h"
 
-
 static FAutoConsoleCommand ToggleDebugCamPawnCommand(
 	TEXT("mydebug.campawn"),
 	TEXT("Toggles camera pawn debugging on/off."),
@@ -39,7 +38,9 @@ void ACameraPawn::ToggleDebugCamPawns()
 ACameraPawn::ACameraPawn()
 {
 	PrimaryActorTick.bCanEverTick = true;
-	SetReplicateMovement(false); //~ Using Custom Movement Replication. See TransformSnapshotFromLocalPlayer.
+	
+	//~ Using Custom Movement Replication. See TransformSnapshotFromLocalPlayer.
+	SetReplicateMovement(false);
 
 	RootComponent = CreateDefaultSubobject<USceneComponent>("RootComp");
 	SpringArmComp = CreateDefaultSubobject<USpringArmComponent>("SpringArmComp");
@@ -48,8 +49,8 @@ ACameraPawn::ACameraPawn()
 	SpringArmComp->bDoCollisionTest = false;
 	SpringArmComp->TargetArmLength = 800.f;
 
-	ArmLength = SpringArmComp->TargetArmLength;
-	const float ArmLengthNormal = (ArmLength - MinZoom) / (MaxZoom - MinZoom);
+	TargetArmLength = SpringArmComp->TargetArmLength;
+	const float ArmLengthNormal = (TargetArmLength - MinZoom) / (MaxZoom - MinZoom);
 	MoveSpeed = FMath::Lerp(MinMoveSpeed, MaxMoveSpeed, ArmLengthNormal);
 }
 
@@ -112,7 +113,7 @@ void ACameraPawn::BeginPlay()
 	Super::BeginPlay();
 
 	TransformSnapshot.Location = GetActorLocation();
-	TransformSnapshot.Rotation = GetActorRotation();
+	TransformSnapshot.Yaw = GetActorRotation().Yaw;
 
 	// todo: try and move some stuff to before BeginPlay();
 	//~I don't want to use the spring arm's lag bc there's a decal attached to the spring arm's origin or base. Setting the location of the decal in tick causes artifacts, so we mimic the spring arms lag functionality.
@@ -139,30 +140,27 @@ void ACameraPawn::Tick(float DeltaTime)
 	{
 		//~Zoom
 		bDebug_IsRunningPlayerTickLogic = true;
-		SpringArmComp->TargetArmLength = FMath::FInterpTo(SpringArmComp->TargetArmLength, ArmLength, DeltaTime, CameraZoomLagSpeed);
+		SpringArmComp->TargetArmLength = FMath::FInterpTo(SpringArmComp->TargetArmLength, TargetArmLength, DeltaTime, CameraZoomLagSpeed);
 
 		//~Movement
 		FVector InputVector = ConsumeMovementInputVector();
 		FVector Velocity = InputVector * MoveSpeed * DeltaTime;
 		TransformSnapshot.Location += Velocity;
 
-		// clamps: Normalized|Denormalized LookAtGround=-85|275, 45=-45|315 ,StraitAhead=0|0, slighlyUp=10|10
-
+		//~Rotation. (note on Rot.Pitch) Normalized|Denormalized: LookAtGround=-85|275, 45Degrees=-45|315 ,StraitAhead=0|0, SlightlyUp=10|10. Most Rots are normalized, ControlRot isn't.
 		FRotator ControlRot = GetControlRotation().GetNormalized();
 		ControlRot.Pitch = FMath::Clamp(ControlRot.Pitch, -85, 10);
+		TransformSnapshot.Yaw = ControlRot.Yaw;
 		Controller->SetControlRotation(ControlRot.GetDenormalized());
 		
-		FRotator CurrentRot(SpringArmComp->GetRelativeRotation().Pitch, GetActorRotation().Yaw, 0);
-		FRotator TargetRot = FRotator(FMath::QInterpTo(FQuat(CurrentRot), FQuat(ControlRot), DeltaTime, SpringArmComp->CameraRotationLagSpeed));
-
-		FRotator TargetSpringArmRot(TargetRot.Pitch, 0, 0);
+		const FRotator CurrentRot(SpringArmComp->GetRelativeRotation().Pitch, GetActorRotation().Yaw, 0);
+		const FRotator TargetRot = FRotator(FMath::QInterpTo(FQuat(CurrentRot), FQuat(ControlRot), DeltaTime, SpringArmComp->CameraRotationLagSpeed));
+ 
+		const FRotator TargetSpringArmRot(TargetRot.Pitch, 0, 0);
 		SpringArmComp->SetRelativeRotation(TargetSpringArmRot);
-		FRotator Debug_SpringArmRot = SpringArmComp->GetRelativeRotation();
-
-
-		FRotator TargetActorRot(0, TargetRot.Yaw, 0);
+		
+		const FRotator TargetActorRot(0, TargetRot.Yaw, 0);
 		SetActorRotation(TargetActorRot);
-
 
 		if (GetLocalRole() == ROLE_AutonomousProxy)
 		{
@@ -172,19 +170,19 @@ void ACameraPawn::Tick(float DeltaTime)
 	else
 	{
 		bDebug_IsRunningNonPlayerTickLogic = true;
+
+		const FRotator Rotation(0, TransformSnapshot.Yaw, 0);
+		SetActorRotation(Rotation);
 	}
 
 	const FVector ActorLocation = GetActorLocation();
-	FVector TargetLocation = FMath::VInterpTo(ActorLocation, TransformSnapshot.Location, DeltaTime, SpringArmComp->CameraLagSpeed);
+	const FVector TargetLocation = FMath::VInterpTo(ActorLocation, TransformSnapshot.Location, DeltaTime, SpringArmComp->CameraLagSpeed);
 	SetActorLocation(TargetLocation);
 
 
 	UWorld* World = GetWorld();
 	if (bDebugCamPawn && World)
 	{
-		// todo test debug command.
-		// yellow where I am, green where I'm going. green line between
-		// FVector ActorLocation = GetActorLocation();
 		DrawDebugSphere(World, ActorLocation, 5.f, 8, FColor::Yellow);
 		DrawDebugSphere(World, TransformSnapshot.Location, 5.f, 8, FColor::Green);
 		const FVector ToOrigin = ActorLocation - TransformSnapshot.Location;
@@ -196,7 +194,7 @@ void ACameraPawn::Tick(float DeltaTime)
 		DrawDebugCone(World, ActorLocation, SpringArmComp->GetForwardVector(), 225.f, 0.7f, 0.f, 8, FColor::Red);
 		GEngine->AddOnScreenDebugMessage(2, DeltaTime, FColor::Emerald, FString::Printf(TEXT("GetActorRotation()=%s"), *GetActorRotation().ToCompactString()));
 		GEngine->AddOnScreenDebugMessage(3, DeltaTime, FColor::Emerald, FString::Printf(TEXT("SpringArmComp->GetRelativeRotation()=%s"), *SpringArmComp->GetRelativeRotation().ToCompactString()));
-		GEngine->AddOnScreenDebugMessage(4, DeltaTime, FColor::Emerald, FString::Printf(TEXT("TransformSnapshot.Rotation=%s"), *TransformSnapshot.Rotation.ToCompactString()));
+		GEngine->AddOnScreenDebugMessage(4, DeltaTime, FColor::Emerald, FString::Printf(TEXT("TransformSnapshot.Yaw=%f"), TransformSnapshot.Yaw));
 		// DrawDebugLine(World, SpringArmComp->GetComponentLocation(), FVector::ZeroVector, FColor::Red);
 	}
 }
@@ -305,12 +303,12 @@ void ACameraPawn::Zoom(float ZoomValue, const float Multiplier/*-1.f*/, const bo
 	float ZoomDelta = SpringArmComp->TargetArmLength / UE_GOLDEN_RATIO;
 	ZoomDelta = FMath::Max(ZoomDelta, 50.f);
 
-	ArmLength += ZoomDelta * ZoomValue;
-	ArmLength = FMath::Clamp(ArmLength, MinZoom, MaxZoom);
+	TargetArmLength += ZoomDelta * ZoomValue;
+	TargetArmLength = FMath::Clamp(TargetArmLength, MinZoom, MaxZoom);
 
 	if (UpdateMoveSpeed)
 	{
-		const float ArmLengthNormal = (ArmLength - MinZoom) / (MaxZoom - MinZoom);
+		const float ArmLengthNormal = (TargetArmLength - MinZoom) / (MaxZoom - MinZoom);
 		MoveSpeed = FMath::Lerp(MinMoveSpeed, MaxMoveSpeed, ArmLengthNormal);
 	}
 }
