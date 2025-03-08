@@ -25,6 +25,7 @@ public class AFeb25 : ModuleRules
 		{
 			"CommonishGame",
 			"CommonUI",
+			"EnhancedInput",
 			"ModularGameplayActors", 
 		});
 

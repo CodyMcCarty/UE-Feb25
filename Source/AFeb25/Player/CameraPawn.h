@@ -7,11 +7,21 @@
 #include "Camera/CameraComponent.h"
 #include "CameraPawn.generated.h"
 
+class UInputAction;
+class UInputMappingContext;
 class USpringArmComponent;
 
+UENUM(BlueprintType)
+enum class ERotationAction : uint8
+{
+	Started,
+	Triggered,
+	CanceledAndCompleted
+};
+
 /** For sending a time stamp and transform. Useful in replication and roll back */
-USTRUCT()
-struct FTransformSnapshotAAA
+USTRUCT(BlueprintType)
+struct FTransformSnapshot
 {
 	GENERATED_BODY()
 
@@ -40,6 +50,9 @@ public:
 	ACameraPawn();
 	virtual void GetLifetimeReplicatedProps(TArray<class FLifetimeProperty>& OutLifetimeProps) const override;
 	virtual void PostInitializeComponents() override;
+	virtual void NotifyControllerChanged() override;
+	virtual void PossessedBy(AController* NewController) override;
+	virtual void OnRep_Controller() override;
 
 protected:
 	virtual void SetupPlayerInputComponent(class UInputComponent* PlayerInputComponent) override;
@@ -48,44 +61,55 @@ protected:
 public:
 	virtual void Tick(float DeltaTime) override;
 protected:
+	void TraceForCameraHeight_Timer();
 	void SendTransform_Timer();
 	
 	UFUNCTION(Server, Unreliable)
-	void Server_SetTransform(FTransformSnapshotAAA NewTransform);
+	void Server_SetTransform(FTransformSnapshot NewTransform);
+
+	UFUNCTION()
+	void OnRep_TransformSnapshot(const FTransformSnapshot& PrevTransform);
 	
 	UFUNCTION(BlueprintCallable, Category=CamPawn)
 	void Move(UPARAM(ref) FVector2D& Direction, float Multiplier = -1.f);
 
+	/** @param UpdateMoveSpeed true=As you zoom out, the speed increases and vice versa. */
+	UFUNCTION(BlueprintCallable, Category=CamPawn)
+	void Zoom(float ZoomValue, float Multiplier = -1.f, bool UpdateMoveSpeed = true);
+	
 	/** Most Rotation works this way: Pulling down on the mouse=Cam goes into the air. Moving the mouse right, mean you see more to the right. @param AddRotation Normally, GetMouseX and Y */
 	UFUNCTION(BlueprintCallable, Category=CamPawn)
 	void Rotate(UPARAM(ref) FVector2D& AddRotation, float Multiplier = -1.f);
-	
+
 	UFUNCTION(BlueprintCallable, Category=CamPawn)
-	void Zoom(float ZoomValue, float Multiplier = -1.f, bool UpdateMoveSpeed = true);
+	void SetInputModeDefaultAndRestoreMousePos();
+
+	UFUNCTION(BlueprintCallable, Category=CamPawn)
+	void SetInputModeCaptureMouse();
+
+	UPROPERTY(EditDefaultsOnly, Category=Camera)
+	TObjectPtr<UInputMappingContext> DefaultInputMapping;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly)
-	TObjectPtr<USpringArmComponent> SpringArmComp; // todo: bp sets springs arms lag, I reset it, then apply it to the SmoothPivotComp.
+	TObjectPtr<USpringArmComponent> SpringArmComp; 
 
 	UPROPERTY()
 	FTimerHandle SendTransform_TimerHandle;
 
-	UPROPERTY(VisibleAnywhere)
-	FTransformSnapshotAAA TransformSnapshot;
+	UPROPERTY(VisibleAnywhere, ReplicatedUsing=OnRep_TransformSnapshot)
+	FTransformSnapshot TransformSnapshot;
 
-	/** How often the local player's location is sent to the server in FPS. */
-	UPROPERTY(EditDefaultsOnly, meta=(Units="times", ClampMin=1, ClampMax=60, UIMin=10, UIMax=30))
-	float SendTransform_TimerFreq{30.f}; // todo: how low can I make this? What are reasonable nums?
+	/** How often the client player's location is sent to the server in FPS. */
+	UPROPERTY(EditDefaultsOnly, meta=(Units="times", ClampMin=0.1f, ClampMax=60.f, UIMin=10.f, UIMax=30.f))
+	float SendTransform_TimerFreq{30.f}; // todo: how low can I make this? What are reasonable nums? Make a setter to change durring play.
+
 	
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category=Camera)
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category=Camera)
 	float ArmLength;
-
-	/** If true, camera lags behind target arm length to smooth its movement. @see CameraZoomLagSpeed */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category=Lag)
-	uint32 bEnableCameraZoomLag : 1; // todo: learn about int as bool.
 	
 	/** If bEnableCameraRotationLag is true, controls how quickly camera reaches target position. Low values are slower (more lag), high values are faster (less lag), while zero is instant (no lag). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category=Lag, meta=(editcondition = "bEnableCameraZoomLag", ClampMin="0.0", ClampMax="1000.0", UIMin = "0.0", UIMax = "1000.0")) // todo: use reasonable UI values.
-	float CameraZoomLagSpeed{500.f};
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category=Lag, meta=(editcondition = "bEnableCameraZoomLag", ClampMin="0", UIMin = "0", UIMax = "50")) // todo: use reasonable UI values.
+	float CameraZoomLagSpeed{3.f};
 
 	/** Speed is adjusted by zoom. This is the speed when zoomed all the way in. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category=Camera)
@@ -94,21 +118,64 @@ protected:
 	/** Speed is adjusted by zoom. This is the speed when zoomed all the way out. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category=Camera)
 	float MaxMoveSpeed{5000.f};
-	
-	float MoveSpeed;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category=Camera)
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category=Debug) // todo: change category
+	float MoveSpeed{800.f};
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category=Camera) // todo: units
 	float MinZoom{300.f};
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category=Camera)
 	float MaxZoom{7000.f};
 
-	////////// Debug //////////////
+	// FVector Velocity{FVector::ZeroVector};
 
-	/** todo: for debug, remove. 0=Unknown, 1=human, 2=!human */
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category=Debug)
-	int32 IsHuman_Debug{0};
+	UPROPERTY() // todo does TimerHandle need UPROPERTY()?
+	FTimerHandle TraceForCameraHeight_TimerHandle;
 
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category=Debug)
-	bool bIsSendingTransformTimer_Debug{false};
+	/** How often the locally controlled pawn's height is updated in FPS. */
+	UPROPERTY(EditDefaultsOnly, Category=Camera, meta=(Units="times", ClampMin=0.1f, ClampMax=60.f, UIMin=10.f, UIMax=30.f))
+	float TraceForCameraHeight_TimerFreq{30.f};
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category=Camera)
+	bool bDebugCamPawn{false};
+
+
+
+
+
+	/** true for Humans only */
+	UPROPERTY(VisibleAnywhere, Category=Debug)
+	bool bDebug_IsTracingForCameraHeight{false};
+	
+	/** true for Humans only */
+	UPROPERTY(VisibleAnywhere, Category=Debug)
+	bool bDebug_IsRunningPlayerTickLogic{false};
+
+	/** true for Human Clients only */
+	UPROPERTY(VisibleAnywhere, Category=Debug)
+	bool bDebug_IsSendingTransformTimer{false};
+	
+	/** true for Human Client only */
+	UPROPERTY(VisibleAnywhere, Category=Debug)
+	bool bDebug_IsRunningClientOnlyPlayerTickLogic{false};
+	
+	/** true for server only & !Human */
+	UPROPERTY(VisibleAnywhere, Category=Debug)
+	bool bDebug_IsServer_SetTrans{false};
+	
+	/** true for client Only & !Human. */
+	UPROPERTY(VisibleAnywhere, Category=Debug)
+	bool bDebug_IsOnRep_Trans{false};
+	
+	/** true for !Human only. */
+	UPROPERTY(VisibleAnywhere, Category=Debug)
+	bool bDebug_IsRunningNonPlayerTickLogic{false};
+
+private:
+	
+	FVector2D MousePos;
+
+public:
+	static void ToggleDebugCamPawns();
 };

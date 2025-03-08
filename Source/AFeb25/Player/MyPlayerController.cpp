@@ -3,6 +3,8 @@
 
 #include "MyPlayerController.h"
 
+#include "Components/DecalComponent.h"
+
 
 AMyPlayerController::AMyPlayerController()
 {
@@ -13,7 +15,7 @@ void AMyPlayerController::SetInputModeToDefault()
 {
 	FInputModeGameAndUI InputMode;
 	InputMode.SetHideCursorDuringCapture(false);
-	InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::LockInFullscreen);
+	InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
 	SetInputMode(InputMode);
 	bShowMouseCursor = true;
 }
@@ -22,5 +24,4 @@ void AMyPlayerController::SetupInputComponent()
 {
 	Super::SetupInputComponent();
 	
-	SetInputModeToDefault();
 }
