@@ -6,11 +6,9 @@
 #include "EngineUtils.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
-#include "Camera/CameraComponent.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "KismetTraceUtils.h"
-#include "MyPlayerController.h"
-#include "SAdvancedRotationInputBox.h"
+#include "AFeb25/Global/FrameworkBlueprintLibrary.h"
 #include "Kismet/GameplayStatics.h"
 #include "Net/UnrealNetwork.h"
 
@@ -30,16 +28,24 @@ void ACameraPawn::ToggleDebugCamPawns()
 		ACameraPawn* Cam = *It;
 		if (Cam)
 		{
-			Cam->bDebugCamPawn = !Cam->bDebugCamPawn;
+			Cam->SpringArmComp->bDrawDebugLagMarkers = !Cam->SpringArmComp->bDrawDebugLagMarkers;
 		}
+	}
+}
+
+namespace CamPawnHelpers
+{
+	static float GetZoomAlpha(float TargetArmLength, float MinZoom, float MaxZoom)
+	{
+		return (TargetArmLength - MinZoom) / (MaxZoom - MinZoom);
 	}
 }
 
 ACameraPawn::ACameraPawn()
 {
 	PrimaryActorTick.bCanEverTick = true;
-	
-	//~ Using Custom Movement Replication. See TransformSnapshotFromLocalPlayer.
+
+	//~ Using Custom Movement Replication. Human players send their location to the server.
 	SetReplicateMovement(false);
 
 	RootComponent = CreateDefaultSubobject<USceneComponent>("RootComp");
@@ -50,8 +56,8 @@ ACameraPawn::ACameraPawn()
 	SpringArmComp->TargetArmLength = 800.f;
 
 	TargetArmLength = SpringArmComp->TargetArmLength;
-	const float ArmLengthNormal = (TargetArmLength - MinZoom) / (MaxZoom - MinZoom);
-	MoveSpeed = FMath::Lerp(MinMoveSpeed, MaxMoveSpeed, ArmLengthNormal);
+	const float ArmLengthNormal = CamPawnHelpers::GetZoomAlpha(TargetArmLength, BPConfig.MinZoom, BPConfig.MaxZoom);
+	MoveSpeed = FMath::Lerp(BPConfig.MinMoveSpeed, BPConfig.MaxMoveSpeed, ArmLengthNormal);
 }
 
 void ACameraPawn::GetLifetimeReplicatedProps(TArray<class FLifetimeProperty>& OutLifetimeProps) const
@@ -71,7 +77,7 @@ void ACameraPawn::NotifyControllerChanged()
 	APlayerController* PC = Cast<APlayerController>(Controller);
 	if (IsLocallyControlled())
 	{
-		GetWorldTimerManager().SetTimer(TraceForCameraHeight_TimerHandle, this, &ThisClass::TraceForCameraHeight_Timer, 1 / TraceForCameraHeight_TimerFreq, true);
+		GetWorldTimerManager().SetTimer(TraceForCameraHeight_TimerHandle, this, &ThisClass::TraceForCameraHeight_Timer, 1 / BPConfig.TraceForCameraHeight_TimerFreq, true);
 	}
 
 	Super::NotifyControllerChanged(); //~calls delegates. and updates PreviousController
@@ -86,7 +92,7 @@ void ACameraPawn::OnRep_Controller()
 {
 	Super::OnRep_Controller();
 
-	GetWorldTimerManager().SetTimer(SendTransform_TimerHandle, this, &ThisClass::SendTransform_Timer, 1 / SendTransform_TimerFreq, true);
+	GetWorldTimerManager().SetTimer(SendTransform_TimerHandle, this, &ThisClass::SendTransform_Timer, 1 / BPConfig.SendTransform_TimerFreq, true);
 }
 
 void ACameraPawn::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
@@ -100,12 +106,12 @@ void ACameraPawn::SetupPlayerInputComponent(UInputComponent* PlayerInputComponen
 	check(EnhancedInputSS);
 
 	EnhancedInputSS->ClearAllMappings();
-	if (DefaultInputMapping)
+	if (BPConfig.DefaultInputMapping)
 	{
-		EnhancedInputSS->AddMappingContext(DefaultInputMapping, 0);
+		EnhancedInputSS->AddMappingContext(BPConfig.DefaultInputMapping, 0);
 	}
 
-	UEnhancedInputComponent* EnhancedInputComp = CastChecked<UEnhancedInputComponent>(PlayerInputComponent);
+	// UEnhancedInputComponent* EnhancedInputComp = CastChecked<UEnhancedInputComponent>(PlayerInputComponent);
 }
 
 void ACameraPawn::BeginPlay()
@@ -140,7 +146,7 @@ void ACameraPawn::Tick(float DeltaTime)
 	{
 		//~Zoom
 		bDebug_IsRunningPlayerTickLogic = true;
-		SpringArmComp->TargetArmLength = FMath::FInterpTo(SpringArmComp->TargetArmLength, TargetArmLength, DeltaTime, CameraZoomLagSpeed);
+		SpringArmComp->TargetArmLength = FMath::FInterpTo(SpringArmComp->TargetArmLength, TargetArmLength, DeltaTime, BPConfig.CameraZoomLagSpeed);
 
 		//~Movement
 		FVector InputVector = ConsumeMovementInputVector();
@@ -152,13 +158,13 @@ void ACameraPawn::Tick(float DeltaTime)
 		ControlRot.Pitch = FMath::Clamp(ControlRot.Pitch, -85, 10);
 		TransformSnapshot.Yaw = ControlRot.Yaw;
 		Controller->SetControlRotation(ControlRot.GetDenormalized());
-		
+
 		const FRotator CurrentRot(SpringArmComp->GetRelativeRotation().Pitch, GetActorRotation().Yaw, 0);
 		const FRotator TargetRot = FRotator(FMath::QInterpTo(FQuat(CurrentRot), FQuat(ControlRot), DeltaTime, SpringArmComp->CameraRotationLagSpeed));
- 
+
 		const FRotator TargetSpringArmRot(TargetRot.Pitch, 0, 0);
 		SpringArmComp->SetRelativeRotation(TargetSpringArmRot);
-		
+
 		const FRotator TargetActorRot(0, TargetRot.Yaw, 0);
 		SetActorRotation(TargetActorRot);
 
@@ -179,24 +185,24 @@ void ACameraPawn::Tick(float DeltaTime)
 	const FVector TargetLocation = FMath::VInterpTo(ActorLocation, TransformSnapshot.Location, DeltaTime, SpringArmComp->CameraLagSpeed);
 	SetActorLocation(TargetLocation);
 
-
+#if WITH_EDITOR
 	UWorld* World = GetWorld();
-	if (bDebugCamPawn && World)
+	if (SpringArmComp->bDrawDebugLagMarkers && World)
 	{
 		DrawDebugSphere(World, ActorLocation, 5.f, 8, FColor::Yellow);
 		DrawDebugSphere(World, TransformSnapshot.Location, 5.f, 8, FColor::Green);
-		const FVector ToOrigin = ActorLocation - TransformSnapshot.Location;
 		DrawDebugDirectionalArrow(GetWorld(), ActorLocation, TransformSnapshot.Location, 7.5f, FColor::Green);
 
+		// todo: less debug stuff.
 		DrawDebugCone(World, ActorLocation, GetControlRotation().Vector(), 125.f, 0.7f, 0.f, 8, FColor::Yellow);
-		GEngine->AddOnScreenDebugMessage(1, DeltaTime, FColor::Emerald, FString::Printf(TEXT("GetControlRotation()=%s"), *GetControlRotation().ToCompactString()));
 		DrawDebugCone(World, ActorLocation, GetActorForwardVector(), 175.f, 0.7f, 0.f, 8, FColor::Orange);
 		DrawDebugCone(World, ActorLocation, SpringArmComp->GetForwardVector(), 225.f, 0.7f, 0.f, 8, FColor::Red);
+		GEngine->AddOnScreenDebugMessage(1, DeltaTime, FColor::Emerald, FString::Printf(TEXT("GetControlRotation()=%s"), *GetControlRotation().ToCompactString()));
 		GEngine->AddOnScreenDebugMessage(2, DeltaTime, FColor::Emerald, FString::Printf(TEXT("GetActorRotation()=%s"), *GetActorRotation().ToCompactString()));
 		GEngine->AddOnScreenDebugMessage(3, DeltaTime, FColor::Emerald, FString::Printf(TEXT("SpringArmComp->GetRelativeRotation()=%s"), *SpringArmComp->GetRelativeRotation().ToCompactString()));
 		GEngine->AddOnScreenDebugMessage(4, DeltaTime, FColor::Emerald, FString::Printf(TEXT("TransformSnapshot.Yaw=%f"), TransformSnapshot.Yaw));
-		// DrawDebugLine(World, SpringArmComp->GetComponentLocation(), FVector::ZeroVector, FColor::Red);
 	}
+#endif
 }
 
 void ACameraPawn::TraceForCameraHeight_Timer()
@@ -208,17 +214,18 @@ void ACameraPawn::TraceForCameraHeight_Timer()
 	FVector Dist = FVector(0.f, 0.f, 10'000.f);
 	FVector Start = Location + Dist;
 	FVector End = Location - Dist;
-	ECollisionChannel TraceChannel = ECC_Visibility; // todo: make this a member field
 	FCollisionQueryParams QueryParams = FCollisionQueryParams::DefaultQueryParam;
 	QueryParams.AddIgnoredActor(this);
 	QueryParams.bTraceComplex = false;
 	FCollisionResponseParams ResponeParams = FCollisionResponseParams::DefaultResponseParam;
-	bool bHit = GetWorld()->SweepMultiByChannel(HitResults, Start, End, FQuat::Identity, TraceChannel, FCollisionShape::MakeSphere(50.f));
+	bool bHit = GetWorld()->SweepMultiByChannel(HitResults, Start, End, FQuat::Identity, BPConfig.TerrainHeightTrace, FCollisionShape::MakeSphere(50.f));
 
-	if (bDebugCamPawn)
+#if WITH_EDITOR
+	if (SpringArmComp->bDrawDebugLagMarkers)
 	{
 		DrawDebugSphereTraceMulti(GetWorld(), Start, End, 50.f, EDrawDebugTrace::ForOneFrame, bHit, HitResults, FLinearColor::Red, FLinearColor::Green, 5.f);
 	}
+#endif
 
 	// a blocking hit (if found) will be the last element of the array. the results are [0] is top floor [last] is terrain.
 	// todo: have floor system.
@@ -233,7 +240,6 @@ void ACameraPawn::TraceForCameraHeight_Timer()
 
 void ACameraPawn::SendTransform_Timer()
 {
-	// todo: log who, net. isHuman, isServer
 	bDebug_IsSendingTransformTimer = true;
 
 	TransformSnapshot.Sequence++;
@@ -243,7 +249,7 @@ void ACameraPawn::SendTransform_Timer()
 void ACameraPawn::Server_SetTransform_Implementation(FTransformSnapshot NewTransform)
 {
 	bDebug_IsServer_SetTrans = true;
-	//  todo call onrep?
+	//  todo call onrep_?
 	if (NewTransform.Sequence > TransformSnapshot.Sequence)
 	{
 		TransformSnapshot = NewTransform;
@@ -274,6 +280,22 @@ void ACameraPawn::Move(FVector2D& Direction, const float Multiplier/*-1.f*/)
 	AddMovementInput(RightDirection, Direction.Y);
 }
 
+void ACameraPawn::Zoom(float ZoomValue, const float Multiplier/*-1.f*/, const bool UpdateMoveSpeed/*true*/)
+{
+	ZoomValue *= Multiplier;
+	float ZoomDelta = SpringArmComp->TargetArmLength / UE_GOLDEN_RATIO;
+	ZoomDelta = FMath::Max(ZoomDelta, 50.f);
+
+	TargetArmLength += ZoomDelta * ZoomValue;
+	TargetArmLength = FMath::Clamp(TargetArmLength, BPConfig.MinZoom, BPConfig.MaxZoom);
+
+	if (UpdateMoveSpeed)
+	{
+		const float ArmLengthNormal = (TargetArmLength - BPConfig.MinZoom) / (BPConfig.MaxZoom - BPConfig.MinZoom);
+		MoveSpeed = FMath::Lerp(BPConfig.MinMoveSpeed, BPConfig.MaxMoveSpeed, ArmLengthNormal);
+	}
+}
+
 void ACameraPawn::Rotate(FVector2D& AddRotation, const float Multiplier/*-1.f*/)
 {
 	AddRotation *= Multiplier;
@@ -283,32 +305,19 @@ void ACameraPawn::Rotate(FVector2D& AddRotation, const float Multiplier/*-1.f*/)
 
 void ACameraPawn::SetInputModeDefaultAndRestoreMousePos()
 {
-	AMyPlayerController* PC = Cast<AMyPlayerController>(Controller);
-	PC->SetMouseLocation(MousePos.X, MousePos.Y);
-	PC->SetShowMouseCursor(true);
-	PC->SetInputModeToDefault();
+	// todo: if this is my only reference to my PC, then I should break this out into a SS or BPFL
+	// AMyPlayerController* PC = Cast<AMyPlayerController>(Controller);
+	// PC->SetMouseLocation(TempMousePos.X, TempMousePos.Y);
+	// PC->SetShowMouseCursor(true);
+	// PC->SetInputModeToDefault();
+	UFrameworkBlueprintLibrary::SetInputMode_RTSStyleWithMouseSave(Cast<APlayerController>(Controller), EInputMode::RestoreCursor, TempMousePos);
 }
 
 void ACameraPawn::SetInputModeCaptureMouse()
 {
-	APlayerController* PC = Cast<APlayerController>(Controller);
-	PC->GetMousePosition(MousePos.X, MousePos.Y);
-	PC->SetShowMouseCursor(false);
-	PC->SetInputMode(FInputModeGameOnly());
-}
-
-void ACameraPawn::Zoom(float ZoomValue, const float Multiplier/*-1.f*/, const bool UpdateMoveSpeed/*true*/)
-{
-	ZoomValue *= Multiplier;
-	float ZoomDelta = SpringArmComp->TargetArmLength / UE_GOLDEN_RATIO;
-	ZoomDelta = FMath::Max(ZoomDelta, 50.f);
-
-	TargetArmLength += ZoomDelta * ZoomValue;
-	TargetArmLength = FMath::Clamp(TargetArmLength, MinZoom, MaxZoom);
-
-	if (UpdateMoveSpeed)
-	{
-		const float ArmLengthNormal = (TargetArmLength - MinZoom) / (MaxZoom - MinZoom);
-		MoveSpeed = FMath::Lerp(MinMoveSpeed, MaxMoveSpeed, ArmLengthNormal);
-	}
+	// APlayerController* PC = Cast<APlayerController>(Controller);
+	// // PC->GetMousePosition(TempMousePos.X, TempMousePos.Y);
+	// PC->SetShowMouseCursor(false);
+	// PC->SetInputMode(FInputModeGameOnly());
+	UFrameworkBlueprintLibrary::SetInputMode_RTSStyleWithMouseSave(Cast<APlayerController>(Controller), EInputMode::HideCursor, TempMousePos);
 }

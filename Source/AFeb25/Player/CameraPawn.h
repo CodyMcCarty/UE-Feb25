@@ -4,20 +4,54 @@
 
 #include "CoreMinimal.h"
 #include "ModularPawn.h"
-#include "Camera/CameraComponent.h"
 #include "CameraPawn.generated.h"
 
 class UInputAction;
 class UInputMappingContext;
 class USpringArmComponent;
 
-UENUM(BlueprintType)
-enum class ERotationAction : uint8
+USTRUCT(BlueprintType)
+struct FCamPawnBlueprintConfig
 {
-	Started,
-	Triggered,
-	CanceledAndCompleted
+	GENERATED_BODY()
+
+	/** If supplied, will be added with 0 priority. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category=Camera)
+	TObjectPtr<UInputMappingContext> DefaultInputMapping; // todo: make TSoftObjectPtr?
+
+	/** The channel used to set the height. Should check against the ground so we don't fall through */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
+	TEnumAsByte<ECollisionChannel> TerrainHeightTrace{ECC_Visibility}; // todo: test what happens if there's no floor.
+
+	/** If bEnableCameraZoomLag is true, controls how quickly camera reaches target position. Low values are slower (more lag), high values are faster (less lag), while zero is instant (no lag). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category=Lag, meta=(ClampMin="0", UIMin = "0", UIMax = "10")) // todo: use reasonable UI values.
+	float CameraZoomLagSpeed{3.f};
+
+	/** Speed is adjusted by zoom. This is the speed when zoomed all the way in. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category=Camera)
+	float MinMoveSpeed{500.f};
+
+	/** Speed is adjusted by zoom. This is the speed when zoomed all the way out. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category=Camera)
+	float MaxMoveSpeed{5000.f};
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category=Camera) // todo: units
+	float MinZoom{300.f};
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category=Camera)
+	float MaxZoom{7000.f};
+	
+	/** How often the client player's location is sent to the server in FPS. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, meta=(Units="times", ClampMin=0.1f, ClampMax=60.f, UIMin=5.f, UIMax=30.f))
+	float SendTransform_TimerFreq{5.f}; // todo: how low can I make this? What are reasonable nums? Make a setter to change durring play.
+
+	/** How often the locally controlled pawn's height is updated in FPS. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category=Camera, meta=(Units="times", ClampMin=0.1f, ClampMax=60.f, UIMin=10.f, UIMax=30.f))
+	float TraceForCameraHeight_TimerFreq{10.f};
+
 };
+
+// todo: add config bitflags. meta=(editcondition = "bEnableCameraZoomLag"
 
 /** For sending a time stamp and transform. Useful in replication and roll back */
 USTRUCT(BlueprintType)
@@ -27,19 +61,19 @@ struct FTransformSnapshot
 
 	// todo: consider FVector_NetQuantize100. pack struct
 
-	UPROPERTY()
+	UPROPERTY(VisibleAnywhere)
 	FVector Location{FVector::ZeroVector};
 
-	UPROPERTY()
+	UPROPERTY(VisibleAnywhere)
 	double Yaw{0};
-	// FRotator Rotation{FRotator::ZeroRotator};
 
 	/** Is used to compare out of data packets. We only want the most recent transform. Increment this to compare. */
-	UPROPERTY()
+	UPROPERTY(VisibleAnywhere)
 	uint32 Sequence{0}; // todo: test this with starting at a high number. should use int64/32/16, pack size?
 };
 
-UCLASS()
+/** todo doc class */
+UCLASS(meta=(PrioritizeCategories="CamPawn"))
 class AFEB25_API ACameraPawn : public AModularPawn
 {
 	GENERATED_BODY()
@@ -61,94 +95,62 @@ protected:
 
 public:
 	virtual void Tick(float DeltaTime) override;
+
 protected:
 	void TraceForCameraHeight_Timer();
 	void SendTransform_Timer();
-	
+
 	UFUNCTION(Server, Unreliable)
 	void Server_SetTransform(FTransformSnapshot NewTransform);
-
+	
 	UFUNCTION()
 	void OnRep_TransformSnapshot(const FTransformSnapshot& PrevTransform);
-	
+
 	UFUNCTION(BlueprintCallable, Category=CamPawn)
 	void Move(UPARAM(ref) FVector2D& Direction, float Multiplier = -1.f);
 
-	/** @param UpdateMoveSpeed true=As you zoom out, the speed increases and vice versa. */
+	/** @param UpdateMoveSpeed true=As you zoom out, the MoveSpeed increases and vice versa. */
 	UFUNCTION(BlueprintCallable, Category=CamPawn)
 	void Zoom(float ZoomValue, float Multiplier = -1.f, bool UpdateMoveSpeed = true);
-	
+
 	/** Most Rotation works this way: Pulling down on the mouse=Cam goes into the air. Moving the mouse right, mean you see more to the right. @param AddRotation Normally, GetMouseX and Y */
 	UFUNCTION(BlueprintCallable, Category=CamPawn)
 	void Rotate(UPARAM(ref) FVector2D& AddRotation, float Multiplier = -1.f);
+	
+	/** Shows the mouse and sets the input mode to APController::SetInputModeToDefault(). @see HideMouseAndStorePos(). */
+	UFUNCTION(BlueprintCallable, Category=CamPawn, meta=(Keywords="Set Input Mode"))
+	void SetInputModeDefaultAndRestoreMousePos(); // RestoreMousePos EnableCursorMode RestoreCursor
 
-	UFUNCTION(BlueprintCallable, Category=CamPawn)
-	void SetInputModeDefaultAndRestoreMousePos();
+	// TODO: test this out with the BPFL.
+	UFUNCTION(BlueprintCallable, Category=CamPawn, meta=(Keywords="Set Input Mode")) // todo: move these to BPFL
+	void SetInputModeCaptureMouse(); // HideMouseAndStorePos DisableCursorMode
 
-	UFUNCTION(BlueprintCallable, Category=CamPawn)
-	void SetInputModeCaptureMouse();
-
-	UPROPERTY(EditDefaultsOnly, Category=Camera)
-	TObjectPtr<UInputMappingContext> DefaultInputMapping;
-
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly)
-	TObjectPtr<USpringArmComponent> SpringArmComp; 
-
-	UPROPERTY()
-	FTimerHandle SendTransform_TimerHandle;
-
-	UPROPERTY(VisibleAnywhere, ReplicatedUsing=OnRep_TransformSnapshot)
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category=CamPawn, meta=(DisplayName="Camera Pawn Config", DisplayPriority=1))
+	FCamPawnBlueprintConfig BPConfig;
+	
+	UPROPERTY(VisibleAnywhere, Category="Default|CamPawn|Info", ReplicatedUsing=OnRep_TransformSnapshot)
 	FTransformSnapshot TransformSnapshot;
-
-	/** How often the client player's location is sent to the server in FPS. */
-	UPROPERTY(EditDefaultsOnly, meta=(Units="times", ClampMin=0.1f, ClampMax=60.f, UIMin=10.f, UIMax=30.f))
-	float SendTransform_TimerFreq{30.f}; // todo: how low can I make this? What are reasonable nums? Make a setter to change durring play.
-
-	/** The length of the SpringArm after interpolation. */
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category=Camera)
+	
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly)
+	TObjectPtr<USpringArmComponent> SpringArmComp;
+	
+	FTimerHandle SendTransform_TimerHandle;
+	FTimerHandle TraceForCameraHeight_TimerHandle;
+	
+	/** Zoom. The length of the SpringArm after interpolation. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="CamPawn|Info")
 	float TargetArmLength;
 	
-	/** If bEnableCameraRotationLag is true, controls how quickly camera reaches target position. Low values are slower (more lag), high values are faster (less lag), while zero is instant (no lag). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category=Lag, meta=(editcondition = "bEnableCameraZoomLag", ClampMin="0", UIMin = "0", UIMax = "50")) // todo: use reasonable UI values.
-	float CameraZoomLagSpeed{3.f};
-
-	/** Speed is adjusted by zoom. This is the speed when zoomed all the way in. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category=Camera)
-	float MinMoveSpeed{500.f};
-
-	/** Speed is adjusted by zoom. This is the speed when zoomed all the way out. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category=Camera)
-	float MaxMoveSpeed{5000.f};
-
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category=Debug) // todo: change category
+	/** This value is calculated. based on Zoom, Min&MaxZoom, and Min&MaxMoveSpeed. Zoomed out goes faster. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="CamPawn|Info")
 	float MoveSpeed{800.f};
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category=Camera) // todo: units
-	float MinZoom{300.f};
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category=Camera)
-	float MaxZoom{7000.f};
-
-	// FVector Velocity{FVector::ZeroVector};
-
-	UPROPERTY() // todo does TimerHandle need UPROPERTY()?
-	FTimerHandle TraceForCameraHeight_TimerHandle;
-
-	/** How often the locally controlled pawn's height is updated in FPS. */
-	UPROPERTY(EditDefaultsOnly, Category=Camera, meta=(Units="times", ClampMin=0.1f, ClampMax=60.f, UIMin=10.f, UIMax=30.f))
-	float TraceForCameraHeight_TimerFreq{30.f};
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category=Camera)
-	bool bDebugCamPawn{false};
-
-
-
-
-
+	// todo: remove temp debug code
+#pragma region TempDebug
 	/** true for Humans only */
 	UPROPERTY(VisibleAnywhere, Category=Debug)
 	bool bDebug_IsTracingForCameraHeight{false};
-	
+
 	/** true for Humans only */
 	UPROPERTY(VisibleAnywhere, Category=Debug)
 	bool bDebug_IsRunningPlayerTickLogic{false};
@@ -156,27 +158,28 @@ protected:
 	/** true for Human Clients only */
 	UPROPERTY(VisibleAnywhere, Category=Debug)
 	bool bDebug_IsSendingTransformTimer{false};
-	
+
 	/** true for Human Client only */
 	UPROPERTY(VisibleAnywhere, Category=Debug)
 	bool bDebug_IsRunningClientOnlyPlayerTickLogic{false};
-	
+
 	/** true for server only & !Human */
 	UPROPERTY(VisibleAnywhere, Category=Debug)
 	bool bDebug_IsServer_SetTrans{false};
-	
+
 	/** true for client Only & !Human. */
 	UPROPERTY(VisibleAnywhere, Category=Debug)
 	bool bDebug_IsOnRep_Trans{false};
-	
+
 	/** true for !Human only. */
 	UPROPERTY(VisibleAnywhere, Category=Debug)
 	bool bDebug_IsRunningNonPlayerTickLogic{false};
+#pragma endregion TempDebug
 
 private:
-	
-	FVector2D MousePos;
+	FIntPoint TempMousePos; // todo: do I need this and the accomping functions?
 
 public:
+	UFUNCTION(CallInEditor, BlueprintCallable, Category="CamPawn")
 	static void ToggleDebugCamPawns();
 };
