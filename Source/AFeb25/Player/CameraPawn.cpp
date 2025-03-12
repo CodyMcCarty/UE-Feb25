@@ -6,6 +6,7 @@
 #include "EngineUtils.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
+#include "InputMappingContext.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "KismetTraceUtils.h"
 #include "AFeb25/Global/FrameworkBlueprintLibrary.h"
@@ -53,11 +54,15 @@ ACameraPawn::ACameraPawn()
 	SpringArmComp->SetupAttachment(RootComponent);
 
 	SpringArmComp->bDoCollisionTest = false;
+	SpringArmComp->CameraLagSpeed = 5.f;
+	SpringArmComp->CameraRotationLagSpeed = 7.f;
 	SpringArmComp->TargetArmLength = 800.f;
 
 	TargetArmLength = SpringArmComp->TargetArmLength;
 	const float ArmLengthNormal = CamPawnHelpers::GetZoomAlpha(TargetArmLength, BPConfig.MinZoom, BPConfig.MaxZoom);
 	MoveSpeed = FMath::Lerp(BPConfig.MinMoveSpeed, BPConfig.MaxMoveSpeed, ArmLengthNormal);
+
+	// FPropertyEditorModule
 }
 
 void ACameraPawn::GetLifetimeReplicatedProps(TArray<class FLifetimeProperty>& OutLifetimeProps) const
@@ -70,17 +75,22 @@ void ACameraPawn::GetLifetimeReplicatedProps(TArray<class FLifetimeProperty>& Ou
 inline void ACameraPawn::PostInitializeComponents()
 {
 	Super::PostInitializeComponents();
+
+	//~I don't want to use the spring arm's lag bc there's a decal attached to the spring arm's origin/base. Setting the location of the decal in tick causes artifacts, so we mimic the spring arms lag functionality.
+	SpringArmComp->bEnableCameraLag = false;
+	SpringArmComp->bEnableCameraRotationLag = false;
 }
 
 void ACameraPawn::NotifyControllerChanged()
 {
-	APlayerController* PC = Cast<APlayerController>(Controller);
 	if (IsLocallyControlled())
 	{
 		GetWorldTimerManager().SetTimer(TraceForCameraHeight_TimerHandle, this, &ThisClass::TraceForCameraHeight_Timer, 1 / BPConfig.TraceForCameraHeight_TimerFreq, true);
-	}
 
-	Super::NotifyControllerChanged(); //~calls delegates. and updates PreviousController
+		UFrameworkBlueprintLibrary::SetInputMode_RTSStyle(Cast<APlayerController>(Controller));
+	}
+	
+	Super::NotifyControllerChanged(); //~Super calls BP handler, and PreviousController = Controller;
 }
 
 void ACameraPawn::PossessedBy(AController* NewController)
@@ -121,19 +131,15 @@ void ACameraPawn::BeginPlay()
 	TransformSnapshot.Location = GetActorLocation();
 	TransformSnapshot.Yaw = GetActorRotation().Yaw;
 
-	// todo: try and move some stuff to before BeginPlay();
 	//~I don't want to use the spring arm's lag bc there's a decal attached to the spring arm's origin or base. Setting the location of the decal in tick causes artifacts, so we mimic the spring arms lag functionality.
-	SpringArmComp->bEnableCameraLag = false;
-	SpringArmComp->bEnableCameraRotationLag = false;
-
-	//todo: ~reset pitch. AddControllerPitchInput()
-	// FRotator SpringArmRot = SpringArmComp->GetRelativeRotation();
-	// if (SpringArmRot.Pitch < 0)
-	// {
-	// 	SpringArmRot.Pitch += 360;
-	// 	SpringArmRot.Normalize();
-	// 	SpringArmComp->SetRelativeRotation(SpringArmRot);
-	// }
+	if (Controller)
+	{
+		FRotator ControlRot = GetControlRotation().GetNormalized();
+		const FRotator SpringArmRot = SpringArmComp->GetRelativeRotation();
+		ControlRot.Pitch = SpringArmRot.Pitch;
+		ControlRot = ControlRot.GetDenormalized();
+		Controller->SetControlRotation(ControlRot);
+	}
 }
 
 // todo: DeltaTime with pause
@@ -223,7 +229,7 @@ void ACameraPawn::TraceForCameraHeight_Timer()
 #if WITH_EDITOR
 	if (SpringArmComp->bDrawDebugLagMarkers)
 	{
-		DrawDebugSphereTraceMulti(GetWorld(), Start, End, 50.f, EDrawDebugTrace::ForOneFrame, bHit, HitResults, FLinearColor::Red, FLinearColor::Green, 5.f);
+		DrawDebugSphereTraceMulti(GetWorld(), Start, End, 50.f, EDrawDebugTrace::ForDuration, bHit, HitResults, FLinearColor::Red, FLinearColor::Green, 1 / BPConfig.TraceForCameraHeight_TimerFreq);
 	}
 #endif
 
@@ -303,21 +309,11 @@ void ACameraPawn::Rotate(FVector2D& AddRotation, const float Multiplier/*-1.f*/)
 	AddControllerPitchInput(AddRotation.Y);
 }
 
-void ACameraPawn::SetInputModeDefaultAndRestoreMousePos()
+APlayerController* ACameraPawn::GetOwningPlayerController() const
 {
-	// todo: if this is my only reference to my PC, then I should break this out into a SS or BPFL
-	// AMyPlayerController* PC = Cast<AMyPlayerController>(Controller);
-	// PC->SetMouseLocation(TempMousePos.X, TempMousePos.Y);
-	// PC->SetShowMouseCursor(true);
-	// PC->SetInputModeToDefault();
-	UFrameworkBlueprintLibrary::SetInputMode_RTSStyleWithMouseSave(Cast<APlayerController>(Controller), EInputMode::RestoreCursor, TempMousePos);
-}
-
-void ACameraPawn::SetInputModeCaptureMouse()
-{
-	// APlayerController* PC = Cast<APlayerController>(Controller);
-	// // PC->GetMousePosition(TempMousePos.X, TempMousePos.Y);
-	// PC->SetShowMouseCursor(false);
-	// PC->SetInputMode(FInputModeGameOnly());
-	UFrameworkBlueprintLibrary::SetInputMode_RTSStyleWithMouseSave(Cast<APlayerController>(Controller), EInputMode::HideCursor, TempMousePos);
+	if (Controller)
+	{
+		return Cast<APlayerController>(Controller);
+	}
+	return nullptr;
 }

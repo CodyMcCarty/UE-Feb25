@@ -22,29 +22,25 @@ void UFrameworkBlueprintLibrary::SetInputMode_RTSStyle(APlayerController* Player
 #endif
 }
 
-FIntPoint UFrameworkBlueprintLibrary::SetInputMode_RTSStyleWithMouseSave(APlayerController* PlayerController, EInputMode InputMode, FIntPoint& SavedMousePos)
+void UFrameworkBlueprintLibrary::SetInputMode_RTSStyleWithMouseSave(APlayerController* PlayerController, EInputMode InputMode, FIntPoint& MousePosSnapshot)
 {
 	if (PlayerController)
 	{
-		if (const ULocalPlayer* Lp = PlayerController->GetLocalPlayer(); Lp && Lp->ViewportClient && Lp->ViewportClient->Viewport)
+		switch (InputMode)
 		{
-			FViewport* Viewport = Lp->ViewportClient->Viewport;
-			switch (InputMode)
+		case EInputMode::RestoreCursor:
 			{
-			case EInputMode::RestoreCursor:
-				{
-					Viewport->SetMouse(SavedMousePos.X, SavedMousePos.Y);
-					PlayerController->SetShowMouseCursor(true);
-					SetInputMode_RTSStyle(PlayerController);
-				}
-				break;
-			case EInputMode::HideCursor:
-				{
-					Viewport->GetMousePos(SavedMousePos);
-					PlayerController->SetShowMouseCursor(false);
-					PlayerController->SetInputMode(FInputModeGameOnly());
-				}
+				SetMousePos(PlayerController, MousePosSnapshot);
+				SetInputMode_RTSStyle(PlayerController);
 			}
+			break;
+		case EInputMode::HideCursor:
+			{
+				PlayerController->SetShowMouseCursor(false);
+				GetMousePos(PlayerController, MousePosSnapshot);
+				PlayerController->SetInputMode(FInputModeGameOnly());
+			}
+			break;
 		}
 	}
 #if WITH_EDITOR
@@ -53,5 +49,43 @@ FIntPoint UFrameworkBlueprintLibrary::SetInputMode_RTSStyleWithMouseSave(APlayer
 		FMessageLog("PIE").Error(FText::FromString("SetInputMode_RTSStyle expects a valid player controller as 'PlayerController' target"));
 	}
 #endif
-	return SavedMousePos;
+}
+
+bool UFrameworkBlueprintLibrary::GetMousePos(APlayerController* PlayerController, FIntPoint& MousePos)
+{
+	if (PlayerController)
+	{
+		if (const ULocalPlayer* Player = PlayerController->GetLocalPlayer())
+		{
+			if (const UGameViewportClient* ViewportClient = Player->ViewportClient)
+			{
+				if (FViewport* Viewport = ViewportClient->Viewport)
+				{
+					Viewport->GetMousePos(MousePos);
+					if (MousePos.X >= 0 && MousePos.Y >= 0)
+					{
+						return true;
+					}
+				}
+			}
+		}
+	}
+	return false;
+}
+
+void UFrameworkBlueprintLibrary::SetMousePos(APlayerController* PlayerController, const FIntPoint& MousePos)
+{
+	if (PlayerController)
+	{
+		if (const ULocalPlayer* Player = PlayerController->GetLocalPlayer())
+		{
+			if (const UGameViewportClient* ViewportClient = Player->ViewportClient)
+			{
+				if (FViewport* Viewport = ViewportClient->Viewport)
+				{
+					Viewport->SetMouse(MousePos.X, MousePos.Y);
+				}
+			}
+		}
+	}
 }

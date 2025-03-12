@@ -11,6 +11,12 @@ public class AFeb25EditorTarget : TargetRules
 		DefaultBuildSettings = BuildSettingsVersion.V5;
 		IncludeOrderVersion = EngineIncludeOrderVersion.Latest;
 
-		ExtraModuleNames.AddRange( new string[] { "AFeb25" } );
+		ExtraModuleNames.AddRange( new string[] { "AFeb25Editor", "AFeb25" } );
+		// RegisterModulesCreatedByRider();
 	}
+
+	// private void RegisterModulesCreatedByRider()
+	// {
+	// 	ExtraModuleNames.AddRange(new string[] { "AFeb25Editor" });
+	// }
 }
