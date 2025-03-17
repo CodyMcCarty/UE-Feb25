@@ -105,17 +105,29 @@ void ACameraPawn::OnRep_Controller()
 	GetWorldTimerManager().SetTimer(SendTransform_TimerHandle, this, &ThisClass::SendTransform_Timer, 1 / BPConfig.SendTransform_TimerFreq, true);
 }
 
+void ACameraPawn::OnRep_PlayerState()
+{
+	Super::OnRep_PlayerState();
+
+	APlayerState* NewPlayerState = GetPlayerState();
+}
+
+void ACameraPawn::OnPlayerStateChanged(APlayerState* NewPlayerState, APlayerState* OldPlayerState)
+{
+	Super::OnPlayerStateChanged(NewPlayerState, OldPlayerState);
+	BP_PStateChanged(NewPlayerState, OldPlayerState);
+}
+
 void ACameraPawn::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
 {
 	Super::SetupPlayerInputComponent(PlayerInputComponent);
 
 	const APlayerController* PC = GetController<APlayerController>();
-	const ULocalPlayer* LP = PC->GetLocalPlayer();
+	const ULocalPlayer* Lp = PC->GetLocalPlayer();
 
-	UEnhancedInputLocalPlayerSubsystem* EnhancedInputSS = LP->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>();
+	UEnhancedInputLocalPlayerSubsystem* EnhancedInputSS = Lp->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>();
 	check(EnhancedInputSS);
 
-	EnhancedInputSS->ClearAllMappings();
 	if (BPConfig.DefaultInputMapping)
 	{
 		EnhancedInputSS->AddMappingContext(BPConfig.DefaultInputMapping, 0);

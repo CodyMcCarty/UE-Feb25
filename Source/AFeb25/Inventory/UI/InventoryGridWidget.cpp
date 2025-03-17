@@ -8,8 +8,6 @@
 
 void UInventoryGridWidget::NativeConstruct()
 {
-	// ASand_PController& PC = GetOwningPlayerChecked<ASand_PController>();
-	// PC.OnClickedActorChanged.AddDynamic(this, &ThisClass::PCtrlClickActorChangedEvent);
 	Super::NativeConstruct(); //~super calls BP handler
 }
 
@@ -23,8 +21,3 @@ bool UInventoryGridWidget::NativeOnDrop(const FGeometry& InGeometry, const FDrag
 	return Super::NativeOnDrop(InGeometry, InDragDropEvent, InOperation);
 }
 
-void UInventoryGridWidget::PCtrlClickActorChangedEvent(AActor* NewActor, AActor* PrevActor)
-{
-	NewActor->FindComponentByClass<UInventoryGridComp>();
-	// todo: left off Displaying inventory here to make a faction system. AMI_...uproject has some logic I could use.
-}

@@ -8,6 +8,8 @@
 #include "Person.generated.h"
 
 
+class USelectionComp;
+class UInventoryGridComp;
 /**
  * Todo Doc
  */
@@ -18,4 +20,12 @@ class AFEB25_API APerson : public AModularCharacter
 
 public:
 	APerson();
+
+	UPROPERTY(VisibleAnywhere, Category=Info)
+	TObjectPtr<UInventoryGridComp> InventoryComp;
+
+	UPROPERTY(VisibleAnywhere, Category=Info)
+	TObjectPtr<USelectionComp> SelectionComp;
+	
+protected:
 };

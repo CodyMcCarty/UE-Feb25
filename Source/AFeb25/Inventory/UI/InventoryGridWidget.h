@@ -15,16 +15,13 @@ UCLASS()
 class AFEB25_API UInventoryGridWidget : public UCommonUserWidget
 {
 	GENERATED_BODY()
+
 protected:
 	virtual void NativeConstruct() override;
 	virtual bool NativeOnDragOver(const FGeometry& InGeometry, const FDragDropEvent& InDragDropEvent, UDragDropOperation* InOperation) override;
 	virtual bool NativeOnDrop(const FGeometry& InGeometry, const FDragDropEvent& InDragDropEvent, UDragDropOperation* InOperation) override;
-	
-	UFUNCTION()
-	void PCtrlClickActorChangedEvent(AActor* NewActor, AActor* PrevActor);
 
-	UPROPERTY(BlueprintReadOnly, meta=(ExposeOnSpawn=true))
-	TObjectPtr<UInventoryGridComp> InventoryGridComp;
+protected:
 
 	UPROPERTY(BlueprintReadOnly)
 	TArray<UInventorySlotWidget*> SlotWidgets;

@@ -95,7 +95,7 @@ void FInventoryFastList::RemoveEntry(UInventoryItemInstance* Instance)
 
 void FInventoryFastList::BroadcastChangeMessage(FInventoryFastEntry& Entry, int32 NewStackCount)
 {
-	OnInventoryChanged.Broadcast(OwnerComp, Entry.Instance, NewStackCount);
+	OnInventoryChanged.Broadcast(Entry.Instance, NewStackCount);
 	// add the MessageSystem stuff here if need be.
 }
 
@@ -164,6 +164,11 @@ void UInventoryGridComp::GetLifetimeReplicatedProps(TArray<class FLifetimeProper
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 
 	DOREPLIFETIME(ThisClass, InventoryFastList);
+}
+
+void UInventoryGridComp::BeginPlay()
+{
+	Super::BeginPlay();
 }
 
 bool UInventoryGridComp::AddItemAtPosition(UInventoryItemInstance* NewItem, FIntPoint TopLeftPosition)

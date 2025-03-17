@@ -84,10 +84,18 @@ public:
 	virtual void NotifyControllerChanged() override;
 	virtual void PossessedBy(AController* NewController) override;
 	virtual void OnRep_Controller() override;
+	virtual void OnRep_PlayerState() override;
+	virtual void OnPlayerStateChanged(APlayerState* NewPlayerState, APlayerState* OldPlayerState) override;
+
+	
+
 
 protected:
 	virtual void SetupPlayerInputComponent(class UInputComponent* PlayerInputComponent) override;
 	virtual void BeginPlay() override;
+
+	UFUNCTION(BlueprintImplementableEvent, Category=CamPawn, meta=(Keywords="Player State"))
+	void BP_PStateChanged(APlayerState* NewPlayerState, APlayerState* OldPlayerState);
 
 public:
 	virtual void Tick(float DeltaTime) override;
@@ -119,6 +127,8 @@ protected:
 	
 	UPROPERTY(VisibleAnywhere, Category=Info, ReplicatedUsing=OnRep_TransformSnapshot)
 	FTransformSnapshot TransformSnapshot;
+
+
 	
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components|Native")
 	TObjectPtr<USpringArmComponent> SpringArmComp;

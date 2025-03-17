@@ -4,7 +4,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Components/PawnComponent.h"
+#include "Components/GameFrameworkComponent.h"
 #include "Net/Serialization/FastArraySerializer.h"
 #include "InventoryGridComp.generated.h"
 
@@ -14,7 +14,7 @@ class UInventoryGridEntry;
 class UInventoryGridComp;
 struct FInventoryFastList;
 
-DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FInventoryChangedSignature, UActorComponent*, InventoryOwner, UInventoryItemInstance*, Instance, int32, NewStackCount);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FInventoryChangedSignature, UInventoryItemInstance*, Instance, int32, NewStackCount);
 
 #pragma region Structs
 /** A single entry in an inventory */
@@ -127,25 +127,23 @@ private:
 // UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent)) old specifier for ref.
 /** todo doc */
 UCLASS(BlueprintType)
-class AFEB25_API UInventoryGridComp : public UPawnComponent
+class AFEB25_API UInventoryGridComp : public UGameFrameworkComponent
 {
 	GENERATED_BODY()
 	public:
 	UInventoryGridComp(const FObjectInitializer& ObjectInitializer = FObjectInitializer::Get());
+
+	virtual void BeginPlay() override;
 protected:
+
+	
 	/** The fast array of items for replication. */
 	UPROPERTY(VisibleAnywhere, Replicated)
 	FInventoryFastList InventoryFastList;
 
 	/**  */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly)
-	TMap<FIntPoint, UInventoryGridEntry*> CellToEntryMap; // todo: TSharedPointer?
-	/*
-	 Struct value: Increase memory x4.  One source of truth.
-	 class InventoryGridEntry:
-	 hide map with accessors: not as easy to see debug info.
-	 wrap struct in UObject: simular to class
-	 */
+	TMap<FIntPoint, UInventoryGridEntry*> CellToEntryMap; // todo: TSharedPointer, weak?
 
 public:
 
@@ -165,8 +163,6 @@ public:
 	
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category=Inventory)
 	void DepRemoveItemInstance(UInventoryItemInstance* ItemInstance);
-
-
 	
 	// todo: This can changed when opening a shop keeper inventory, maybe? or I could make vendor inventory some large number. Maybe make a InventoryManager of this comp?
 	// add ui min and max FIntPoint? is there a UProperty for this will never change at runtime?, only when it constructed? Does it need to be replicated?
