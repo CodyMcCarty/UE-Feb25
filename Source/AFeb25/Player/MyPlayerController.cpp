@@ -4,6 +4,7 @@
 #include "MyPlayerController.h"
 
 #include "EnhancedInputSubsystems.h"
+#include "AFeb25/Global/GameLog.h"
 #include "AFeb25/Selection/SelectionComp.h"
 #include "Net/UnrealNetwork.h"
 
@@ -40,16 +41,17 @@ void AMyPlayerController::SetClickedActor(AActor* NewClickedActor)
 	if (HasAuthority())
 	{
 		if (ClickedActor == NewClickedActor) { return; }
-		if (!IsValid(NewClickedActor)) { return; }
-		USelectionComp* NewSelectionComp = NewClickedActor->FindComponentByClass<USelectionComp>();
+		USelectionComp* NewSelectionComp = USelectionComp::GetSelectionComp(NewClickedActor);
 		if (!NewSelectionComp) { return; }
 		
 		AActor* PrevClickedActor = ClickedActor;
 		ClickedActor = NewClickedActor;
+		LOG_GAME(Log, "ClickedActor Changed. Is=%s Was=%s", *GetNameSafe(ClickedActor), *GetNameSafe(PrevClickedActor));
 		OnRep_ClickedActor(PrevClickedActor);
 		NewSelectionComp->SetSelectingPlayer(PlayerState);
-		
-		USelectionComp* PrevSelectionComp = PrevClickedActor ? PrevClickedActor->FindComponentByClass<USelectionComp>() : nullptr;
+
+		//~ reset the prev selection
+		USelectionComp* PrevSelectionComp = USelectionComp::GetSelectionComp(PrevClickedActor);
 		if (PrevSelectionComp)
 		{
 			PrevSelectionComp->SetSelectingPlayer(nullptr);
@@ -61,16 +63,6 @@ void AMyPlayerController::SetClickedActor(AActor* NewClickedActor)
 	}
 }
 
-void AMyPlayerController::Server_SetClickedActor_Implementation(AActor* NewClickedActor)
-{
-	SetClickedActor(NewClickedActor);
-}
-
-void AMyPlayerController::OnRep_ClickedActor(AActor* PrevClickedActor)
-{
-	OnClickedActorChanged.Broadcast(ClickedActor, PrevClickedActor);
-}
-
 void AMyPlayerController::SetSelectedMembers(TArray<APawn*> InMembers)
 {
 	const TArray<APawn*> Prev = SelectedMembers;
@@ -79,5 +71,16 @@ void AMyPlayerController::SetSelectedMembers(TArray<APawn*> InMembers)
 		// todo if (Member is not in my faction)
 	}
 	SelectedMembers = InMembers;
-	OnSelectedMembersChanged.Broadcast(SelectedMembers, Prev);
+	// OnSelectedMembersChanged.Broadcast(SelectedMembers, Prev);
+}
+
+
+void AMyPlayerController::Server_SetClickedActor_Implementation(AActor* NewClickedActor)
+{
+	SetClickedActor(NewClickedActor);
+}
+
+void AMyPlayerController::OnRep_ClickedActor(AActor* PrevClickedActor)
+{
+	OnClickedActorChanged.Broadcast(ClickedActor, PrevClickedActor);
 }

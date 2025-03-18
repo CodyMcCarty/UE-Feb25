@@ -32,7 +32,7 @@ FString UNetLogBPFL::NetRoleToString(const ENetRole Role)
 	}
 }
 
-void UNetLogBPFL::LogDebugNet_Internal(AActor* WorldContextObject, const TCHAR* Func, const FString& Msg)
+void UNetLogBPFL::LogDebugNet_Internal(const AActor* WorldContextObject, const TCHAR* Func, const FString& Msg)
 {
 	const int32 PieId = UE::GetPlayInEditorID();
 	const FString InstanceName = GetNameSafe(WorldContextObject);
@@ -51,7 +51,7 @@ void UNetLogBPFL::LogDebugNet_Internal(AActor* WorldContextObject, const TCHAR* 
 		PieId, *InstanceName, *Msg, *LocalRoleName, *RemoteRoleName, *NetOwnerName, *ClassName, *FuncName);
 }
 
-void UNetLogBPFL::PrintNetDebug(AActor* WorldContextObject, const FText InText, bool bPrintToScreen, bool bPrintToLog, FLinearColor TextColor, float Duration, const FName Key)
+void UNetLogBPFL::PrintNetDebug(const AActor* WorldContextObject, const FText InText, bool bPrintToScreen, bool bPrintToLog, FLinearColor TextColor, float Duration, const FName Key)
 {
 #if !(UE_BUILD_SHIPPING || UE_BUILD_TEST) || USE_LOGGING_IN_SHIPPING // Do not Print in Shipping or Test unless explicitly enabled.
 

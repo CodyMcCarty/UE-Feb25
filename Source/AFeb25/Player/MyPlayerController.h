@@ -10,7 +10,6 @@
 class UInputMappingContext;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnPCtrlActorSignature, AActor*, NewActor, AActor*, PrevActor);
-DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnMembersChangedSignature, TArray<APawn*>, NewMembers, TArray<APawn*>, PrevMembers);
 
 USTRUCT(BlueprintType)
 struct FPCtrlBlueprintConfig
@@ -41,38 +40,33 @@ protected:
 	FPCtrlBlueprintConfig BPConfig;
 
 public:
-	UPROPERTY(BlueprintAssignable)
+	UFUNCTION(BlueprintCallable, Category=PController)
+	void SetClickedActor(AActor* NewClickedActor);
+
+	UPROPERTY(BlueprintAssignable, Category=PController)
 	FOnPCtrlActorSignature OnClickedActorChanged;
 
 	UFUNCTION(BlueprintCallable, Category=PController)
-	AActor* GetClickedActor() const { return ClickedActor; }
-
-	UFUNCTION(BlueprintCallable, Category=PController)
-	void SetClickedActor(AActor* NewClickedActor);
-	
-	UFUNCTION(BlueprintCallable, Category=PController)
 	void SetSelectedMembers(TArray<APawn*> InMembers);
 
-	UFUNCTION(BlueprintCallable, Category=PController)
-	TArray<APawn*> GetSelectedMembers() const { return SelectedMembers; };
-
-	UPROPERTY(BlueprintAssignable, Category=PController)
-	FOnPCtrlActorSignature OnSelectedActorChanged;
-
-	UPROPERTY(BlueprintAssignable, Category=PController)
-	FOnMembersChangedSignature OnSelectedMembersChanged;
-
 protected:
-	UFUNCTION(Server, Reliable)
-	void Server_SetClickedActor(AActor* NewClickedActor);
-	
-	UFUNCTION(BlueprintCallable, Category=PController)
-	void OnRep_ClickedActor(AActor* PrevClickedActor);
-	
-	UPROPERTY(VisibleInstanceOnly, Category=Info)
-	TArray<TObjectPtr<APawn>> SelectedMembers{};
+	UPROPERTY(VisibleInstanceOnly, Getter, Setter, Category=Info)
+	TArray<APawn*> SelectedMembers{};
 
 	UPROPERTY(ReplicatedUsing=OnRep_ClickedActor, VisibleInstanceOnly, Category=Info)
 	TObjectPtr<AActor> ClickedActor{};
 
+public:
+	UFUNCTION(BlueprintCallable, Category=PController)
+	AActor* GetClickedActor() const { return ClickedActor; }
+
+	UFUNCTION(BlueprintCallable, Category=PController)
+	TArray<APawn*> GetSelectedMembers() const { return SelectedMembers; }
+
+protected:
+	UFUNCTION(Server, Reliable)
+	void Server_SetClickedActor(AActor* NewClickedActor);
+
+	UFUNCTION(BlueprintCallable, Category=PController)
+	void OnRep_ClickedActor(AActor* PrevClickedActor);
 };

@@ -9,7 +9,7 @@
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnPlayerColorChanged, FLinearColor, NewColor);
 
 /**
- * 
+ * todo: doc
  */
 UCLASS()
 class AFEB25_API AMyPlayerState : public AModularPlayerState
@@ -20,27 +20,27 @@ public:
 	AMyPlayerState();
 	virtual void GetLifetimeReplicatedProps(TArray<class FLifetimeProperty>& OutLifetimeProps) const override;
 
-	virtual void PostInitializeComponents() override;
-
 protected:
 	virtual void BeginPlay() override;
 
 public:
-	UFUNCTION(BlueprintAuthorityOnly, BlueprintCallable, Category=MyPState)
-	void SetPlayerColor(FLinearColor NewPlayerColor);
-
-	UFUNCTION(Server, Reliable, BlueprintCallable, Category=MyPState)
-	void Server_SetPlayerColor(FLinearColor NewPlayerColor);
+	UFUNCTION(BlueprintCallable, Category=MyPState)
+	void SetPlayerColor(const FLinearColor& NewPlayerColor);
 
 	UPROPERTY(BlueprintAssignable, Category=PState)
 	FOnPlayerColorChanged OnPlayerColorChanged;
 
-	UPROPERTY(ReplicatedUsing=OnRep_PlayerColor, VisibleInstanceOnly, BlueprintReadOnly, Category=Info)
-	FLinearColor PlayerColor{FLinearColor::Gray};
-
 protected:
+	UFUNCTION(Server, Reliable, BlueprintCallable, Category=MyPState)
+	void Server_SetPlayerColor(const FLinearColor& NewPlayerColor);
+	
 	UFUNCTION()
 	void OnRep_PlayerColor();
 
-	FLinearColor MakePlayerColorPieId();
+	UPROPERTY(ReplicatedUsing=OnRep_PlayerColor, VisibleInstanceOnly, BlueprintReadOnly, Getter, Setter, Category=Info)
+	FLinearColor PlayerColor{FLinearColor::Gray};
+
+public:
+	UFUNCTION(BlueprintCallable, Category=MyPState)
+	FLinearColor GetPlayerColor() const { return PlayerColor; }
 };
