@@ -10,7 +10,6 @@
 UInventoryItemInstance::UInventoryItemInstance(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer) {}
 
-// todo: can I skip other overrides?
 void UInventoryItemInstance::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
@@ -41,7 +40,7 @@ bool UInventoryItemInstance::HasStatTag(FGameplayTag Tag) const
 
 FIntPoint UInventoryItemInstance::GetItemSize() const
 {
-	if (ItemDef)
+	if (ensure(ItemDef))
 	{
 		return GetDefault<UInventoryItemDefinition>(ItemDef)->ItemSize;
 	}
@@ -55,7 +54,7 @@ void UInventoryItemInstance::SetItemDef(TSubclassOf<UInventoryItemDefinition> In
 
 const UInventoryItemFragment* UInventoryItemInstance::FindFragmentByClass(TSubclassOf<UInventoryItemFragment> FragmentClass) const
 {
-	if (ItemDef && FragmentClass)
+	if (ensure(ItemDef) && FragmentClass)
 	{
 		return GetDefault<UInventoryItemDefinition>(ItemDef)->FindFragmentByClass(FragmentClass);
 	}

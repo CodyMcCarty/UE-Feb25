@@ -8,9 +8,9 @@
 
 DECLARE_LOG_CATEGORY_EXTERN(LogNetDebug, Log, All);
 
-/** Example: LOG_DEBUG_NET("NewColor=%s", *PlayerColorPieId.ToString()); */
-#define LOG_DEBUG_NET(Format, ...) \
-UNetLogBPFL::LogDebugNet_Internal(this, ANSI_TO_TCHAR(__FUNCTION__), FString::Printf(TEXT(Format), ##__VA_ARGS__));
+/** Example: LOG_DEBUG_NET(this, "NewColor=%s", *PlayerColorPieId.ToString()); . For components pass GetOwner() instead of this. */
+#define LOG_DEBUG_NET(Context, Format, ...) \
+UNetLogBPFL::LogDebugNet_Internal(Context, ANSI_TO_TCHAR(__FUNCTION__), FString::Printf(TEXT(Format), ##__VA_ARGS__));
 
 
 /** Provides some log methods to assist with network related logs. */
@@ -37,6 +37,6 @@ public:
 	UFUNCTION(BlueprintCallable, meta=(WorldContext="WorldContextObject", CallableWithoutWorldContext, Keywords = "log", AdvancedDisplay = "2", DevelopmentOnly), Category="Development")
 	static void PrintNetDebug(const AActor* WorldContextObject, const FText InText = INVTEXT("Hello"), bool bPrintToScreen = true, bool bPrintToLog = true, FLinearColor TextColor = FLinearColor(0.0f, 0.66f, 1.0f), float Duration = 2.f, const FName Key = NAME_None);
 
-protected:
 	static void LogDebugNet_Internal(const AActor* WorldContextObject, const TCHAR* Func, const FString& Msg);
+protected:
 };

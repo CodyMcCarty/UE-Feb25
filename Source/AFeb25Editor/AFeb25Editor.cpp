@@ -6,7 +6,7 @@
 
 DEFINE_LOG_CATEGORY(LogFebEditor);
 
-// todo: add MyActor, replace these with my versions.
+// todo: add MyActor, replace these with my versions. Namespace?
 static const TArray<FName> CustomLayoutClasses =
 {
 	TEXT("ModularAIController"),

@@ -13,6 +13,7 @@ public class AFeb25 : ModuleRules
 			"Core", 
 			"CoreUObject", 
 			"Engine",
+			"AIModule",
 			"GameplayTags",
 			"InputCore",
 			"ModularGameplay",

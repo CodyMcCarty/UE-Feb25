@@ -23,7 +23,7 @@ public:
 	virtual void OnInstanceCreated(UInventoryItemInstance* ItemInstance) const {};
 };
 
-/** Static, non-runtime, info about an Item. Fragments can be added to describe this item. todo describe how memory works in doc. */
+/** Static, non-runtime, info about an Item. Fragments can be added to describe this item. */
 UCLASS(Blueprintable, Const, Abstract)
 class AFEB25_API UInventoryItemDefinition : public UObject
 {
@@ -34,7 +34,6 @@ public:
 
 	virtual void PostInitProperties() override;
 	
-
 	/** Try to keep this on the small side, 32x32 to 256x256. One 4k texture is equivalent to ~16,000 32x32 or ~256 256x256 textures using BC1 compression. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
 	FSlateBrush IconBrush;

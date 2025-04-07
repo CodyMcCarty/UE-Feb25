@@ -4,6 +4,7 @@
 
 #include "InventoryItemDefinition.h"
 
+#include "AFeb25/Global/GameLog.h"
 #include "AFeb25/Uns/MyGameUserSettings.h"
 #include "Templates/SubclassOf.h"
 #include "UObject/ObjectPtr.h"
@@ -11,8 +12,7 @@
 UInventoryItemDefinition::UInventoryItemDefinition(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
 {
-	// const int32 InventoryCellSize = CastChecked<UMyGameUserSettings>(GEngine->GetGameUserSettings())->GetInventoryCellSize();
-	// IconBrush.SetImageSize(ItemSize * InventoryCellSize);
+	
 }
 
 void UInventoryItemDefinition::PostInitProperties()
@@ -28,7 +28,7 @@ void UInventoryItemDefinition::PostInitProperties()
 	}
 	else
 	{
-		UE_LOG(LogTemp, Warning, TEXT("MyGameUserSettings DNE"));
+		LOG_GAME(Warning, "MyGameUserSettings DNE")
 	}
 }
 

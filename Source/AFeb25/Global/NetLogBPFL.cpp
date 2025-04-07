@@ -38,7 +38,7 @@ void UNetLogBPFL::LogDebugNet_Internal(const AActor* WorldContextObject, const T
 	const FString InstanceName = GetNameSafe(WorldContextObject);
 
 	// UWorld* World = GEngine->GetWorldFromContextObject(WorldContextObject, EGetWorldErrorMode::ReturnNull);
-
+	
 	const FString LocalRoleName = NetRoleToString(WorldContextObject->GetLocalRole());
 	const FString RemoteRoleName = NetRoleToString(WorldContextObject->GetRemoteRole());
 

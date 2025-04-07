@@ -5,6 +5,7 @@
 
 #include "SelectionInterface.h"
 #include "AFeb25/Global/GameLog.h"
+#include "AFeb25/Global/NetLogBPFL.h"
 #include "GameFramework/PlayerState.h"
 #include "Net/UnrealNetwork.h"
 

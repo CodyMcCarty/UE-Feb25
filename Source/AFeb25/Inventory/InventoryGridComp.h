@@ -8,13 +8,58 @@
 #include "Net/Serialization/FastArraySerializer.h"
 #include "InventoryGridComp.generated.h"
 
+struct FInventoryFastEntry;
 class UInventoryItemDefinition;
 class UInventoryItemInstance;
 class UInventoryGridEntry;
 class UInventoryGridComp;
 struct FInventoryFastList;
 
-DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FInventoryChangedSignature, UInventoryItemInstance*, Instance, int32, NewStackCount);
+/* msg for gpt
+1: Yeah, an item definition with static data, and an item instance class with runtime data.  I will do a some composition over inheritance with Item fragments and GameplayTagStackContainer like in the Lyra example project.
+2: Yeah, there could be the FFastArray plus a separate structure.
+3: If any inventory is full, then it would send an entire 20x20 array. However, most of the time an inventory only has a few items in it, so I only want to send the small array of items over the network.
+4: I'm unsure how I'm going to handle stacking items with charges.  I have that idea about having the large stack count and breaking that down when shown in the widget. We'll have to brain storm when we get to those items.
+5: Server authoritative.  The first transaction to reach the server will be the one that happens in the event of a conflict. Unless you have some considerations I should think about or a better plan.  Let's start with not partial or predicted, and see how bad that is.  If it needs work, we'll do something about it.  
+6: a backpack can have a backpack in it, but it must be an empty backpack. Containers can have a backpack with stuff in it.  The backpacks will have this behavior.  If a backpack is droped on the floor by a player and another player picks it up, it will have the same items in it that were in it when the first player dropped it.  
+7: There is not system in place for relevancy rules or actively interacting with it, but there will be. 
+8: 1 to 10 fragments.  I don't know how they will need to interact yet.
+9: Most inventories will be about 15 x 15 and have 1 to 5 items with most items 1x1 to 2x3 in size in them making them about 3% full (7(slots taken)/225(total slots)). 
+10: I will handle those cases by making their max stack 1 or 0 probably. 
+	
+ */
+
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FInventoryChangedSignature, UInventoryGridItem*, ItemData);
+
+/** Holds data related to a grid-based inventory item */
+UCLASS(BlueprintType)
+class AFEB25_API UInventoryGridItem : public UObject
+{
+	GENERATED_BODY()
+public:
+	UInventoryGridItem(const FObjectInitializer& ObjectInitializer = FObjectInitializer::Get());
+
+	/** Returns Item Definition's MaxStack or INDEX_NONE (-1) if not found */
+	UFUNCTION(BlueprintCallable, Category=Inventory)
+	int32 GetMaxStack() const;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly)
+	TObjectPtr<UInventoryItemInstance> Instance{nullptr};
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly)
+	FIntPoint TopLeftPos{FIntPoint::NoneValue};
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly)
+	int32 CurrentStack{1};
+protected:
+
+
+private:
+	friend FInventoryFastEntry;
+	friend FInventoryFastList;
+	friend UInventoryGridEntry;
+	friend UInventoryGridComp;
+};
 
 #pragma region Structs
 /** A single entry in an inventory */
@@ -26,12 +71,8 @@ struct FInventoryFastEntry : public FFastArraySerializerItem
 	FString GetDebugString() const;
 
 protected:
-	/** Not currently using stack count for anything. It may be used to optimize replication latter, unless it's needed for the InventoryGrid. */
-	// UPROPERTY(VisibleAnywhere, BlueprintReadOnly)
-	// int32 StackCount{1};
-	
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly)
-	TObjectPtr<UInventoryItemInstance> Instance = nullptr;
+	TObjectPtr<UInventoryGridItem> GridItem = nullptr;
 
 private:
 	/** Allows classes to directly access private properties for serialization and replication. */
@@ -40,7 +81,7 @@ private:
 	friend UInventoryGridComp;
 };
 
-/** List of inventory items. Not in jigsaw format */
+/** List of inventory items. */
 USTRUCT(BlueprintType)
 struct FInventoryFastList : public FFastArraySerializer
 {
@@ -51,35 +92,26 @@ struct FInventoryFastList : public FFastArraySerializer
 
 	FInventoryFastList(UActorComponent* InOwnerComp)
 		: OwnerComp(InOwnerComp) {}
-	// todo: is it ok to return pointers to structs? it seems uncommon.
-	
-protected:
-	// todo: should these function may have their parameters/return values changed to FInventoryEntry
-	TArray<UInventoryItemInstance*> GetAllItems() const;
-	UInventoryItemInstance* AddEntry(TSubclassOf<UInventoryItemDefinition> ItemDefClass, const FIntPoint& TopLeftPos);
-	FInventoryFastEntry* AddEntry(UInventoryItemInstance* Instance, const FIntPoint& TopLeftPos);
-	void SetEntryPos(UInventoryItemInstance* Instance, const FIntPoint& TopLeftPos);
-	void ChangeStack(UInventoryItemInstance* Instance, int32 Delta);
-	void RemoveEntry(UInventoryItemInstance* Instance);
-	void BroadcastChangeMessage(FInventoryFastEntry& Entry, int32 NewCount);
 
 	//~FFastArraySerializer contract
-public:
-	void PreReplicatedRemove(const TArrayView<int32> RemovedIndices, int32 FinalSize);
 	void PostReplicatedAdd(const TArrayView<int32> AddedIndices, int32 FinalSize);
 	void PostReplicatedChange(const TArrayView<int32> ChangedIndices, int32 FinalSize);
+	void PreReplicatedRemove(const TArrayView<int32> RemovedIndices, int32 FinalSize);
 	//~End of FFastArraySerializer contract
-
+	
 	bool NetDeltaSerialize(FNetDeltaSerializeInfo& DeltaParms)
 	{
 		return FFastArraySerializer::FastArrayDeltaSerialize<FInventoryFastEntry, FInventoryFastList>(Entries, DeltaParms, *this);
 	}
 
-
-	UPROPERTY(BlueprintAssignable)
-	FInventoryChangedSignature OnInventoryChanged;
-
 protected:
+	TArray<UInventoryGridItem*> GetAllItems() const;
+	void AddEntry(UInventoryGridItem* NewItem);
+	void RemoveEntry(UInventoryGridItem* Item);
+
+	UPROPERTY()
+	FInventoryChangedSignature InventoryChanged;
+	
 	/** Replicated list of items */
 	UPROPERTY(VisibleAnywhere)
 	TArray<FInventoryFastEntry> Entries;
@@ -95,31 +127,6 @@ template <>
 struct TStructOpsTypeTraits<FInventoryFastList> : public TStructOpsTypeTraitsBase2<FInventoryFastList>
 {
 	enum { WithNetDeltaSerializer = true };
-};
-
-/** doc */
-UCLASS(BlueprintType) // todo: do I need any other specifiers?
-class AFEB25_API UInventoryGridEntry : public UObject
-{
-	GENERATED_BODY()
-	public:
-
-	UInventoryGridEntry(const FObjectInitializer& ObjectInitializer = FObjectInitializer::Get());
-	void SetGridEntry(FInventoryFastEntry* InEntry, const FIntPoint& InOwnerPos, const int32 InStackCount = 1);
-
-	UFUNCTION(BlueprintCallable, Category = "Inventory")
-	UInventoryItemInstance* GetItemInstance() const;
-
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly)
-	FIntPoint OwnerPosition{FIntPoint::NoneValue};
-
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly)
-	int32 StackCount{1};
-
-protected:	
-	FInventoryFastEntry* InventoryFastEntry{nullptr}; // Replicated?
-private:
-	friend UInventoryGridComp;
 };
 #pragma endregion Structs /////////////////////////////////////////////////////////////////
 
@@ -141,17 +148,13 @@ protected:
 	UPROPERTY(VisibleAnywhere, Replicated)
 	FInventoryFastList InventoryFastList;
 
-	/**  */
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly)
-	TMap<FIntPoint, UInventoryGridEntry*> CellToEntryMap; // todo: TSharedPointer, weak?
-
 public:
 
 	///////// Get /////////
 	
 	///////// Post /////////
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category=Inventory)
-	bool AddItemAtPosition(UInventoryItemInstance* NewItem, FIntPoint TopLeftPosition);
+	bool AddItemAtNextAvalible(UInventoryItemInstance* NewItem);
 	
 	///////// Put /////////
 
@@ -161,17 +164,9 @@ public:
 	
 	///////// Deprecated /////////
 	
-	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category=Inventory)
-	void DepRemoveItemInstance(UInventoryItemInstance* ItemInstance);
-	
-	// todo: This can changed when opening a shop keeper inventory, maybe? or I could make vendor inventory some large number. Maybe make a InventoryManager of this comp?
-	// add ui min and max FIntPoint? is there a UProperty for this will never change at runtime?, only when it constructed? Does it need to be replicated?
 	/** The size of the inventory in columns and rows */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
 	FIntPoint GridSize{20, 20};
-protected:
-	void AddMappingForItem(FInventoryFastEntry* FastEntry, const FIntPoint& OwnerCell, const TArray<FIntPoint>& OccupiedCells);
-	TArray<FIntPoint> ComputeOccupiedCells(const FIntPoint& ItemSize, const FIntPoint& TopLeftPos) const;
 
 	//~UObject interface
 public:
@@ -185,8 +180,7 @@ public:
 
 /* some methods
 ===================
-	Is Lira using BlueprintAuthorityOnly instead of ServerRPC?
-	 
+
 	// simular to CoorTOIndex()
 	UItemInstance* GetItemAt(int32 X, int32 Y) const
 	{
@@ -202,80 +196,3 @@ public:
 	
 */
 
-// virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
-// make slate or UMG window that moves around. Instead of DragTick() start a timer on DragStart(). can use words like client like how windows does it.
-
-
-/* APIs
-
-== What I'll Use
-Get keyword=Get Find
-	TArray<UInventoryItemInstance*> GetAllItems() const;
-	UInventoryItemInstance* GetItemAtCoordinate(FIntPoint Coordinate) const;
-	UInventoryItemInstance* FindFirstItemStackByDefinition(TSubclassOf<UInventoryItemDefinition> ItemDef) const;
-	UInventoryItemInstance* FindFirstItemStackByName(FText DisplayName) const;
-	UInventoryItemInstance* FindFirstItemStackByTag(FName Tag) const;
-	TArray<UInventoryItemInstance*> GetAllItemsByDefinition(TSubclassOf<UInventoryItemDefinition> ItemDef) const;
-	TArray<UInventoryItemInstance*> GetAllItemsByName(FText DisplayName) const;
-	TArray<UInventoryItemInstance*> GetAllItemsByTag(FName Tag) const;
-	int32 GetItemCountByDefinition(TSubclassOf<UInventoryItemDefinition> ItemDef) const;
-	
-Post  --I need a Send,TryAdd and an Add,PlaceAt. Pick up single stack  keyword=add
-
-UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category=Inventory)
-	bool AddItemAtNextAvailablePos(UInventoryItemInstance* InItem);
-	bool AddItemInstanceAtNextAvailable(UInventoryItemInstance* ItemInstance);
-	UInventoryItemInstance* AddItemDefinitionAtCoordinate(FIntPoint Coordinate, TSubclassOf<UInventoryItemDefinition> ItemDef, int32 StackCount = 1);
-	bool AddItemInstanceAtCoordinate(FIntPoint Coordinate, UInventoryItemInstance* ItemInstance);
-	// with pickup
-	
-Del  keyword=delete
-	bool RemoveItemInstance(UInventoryItemInstance* ItemInstance);
-	
-Put
-	bool ConsumeItemsByDefinition(TSubclassOf<UInventoryItemDefinition> ItemDef, int32 NumToConsume); // may need FragmentClass, Lyra uses the item up in entirety, I may need Durability or charges
-UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category=Inventory)
-	void ModifyItem(FOnItemReadyForModifySignature ItemReadyForModify, UInventoryItemInstance* ItemInstance);
-	
-
-Util
-	bool CanAddItemDefinition(TSubclassOf<UInventoryItemDefinition> ItemDef, int32 StackCount = 1); TODO: Add support for stack limit / uniqueness checks / etc...
-	Sort
-	static FIntPoint IndexToCoordinates(Index)
-	static int32 CoordinatesToIndex(FintPoint Coordinates)
-===================	
-== Lira
-UFUNCTION(BlueprintCallable, Category=Inventory, BlueprintPure=false)
-	TArray<ULyraInventoryItemInstance*> GetAllItems() const;
-
-UFUNCTION(BlueprintCallable, Category=Inventory, BlueprintPure)
-	ULyraInventoryItemInstance* FindFirstItemStackByDefinition(TSubclassOf<ULyraInventoryItemDefinition> ItemDef) const;
-
-UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category=Inventory)
-	ULyraInventoryItemInstance* AddItemDefinition(TSubclassOf<ULyraInventoryItemDefinition> ItemDef, int32 StackCount = 1);
-
-UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category=Inventory)
-	void AddItemInstance(ULyraInventoryItemInstance* ItemInstance);
-
-UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category=Inventory)
-	void RemoveItemInstance(ULyraInventoryItemInstance* ItemInstance);
-
-
-bool ConsumeItemsByDefinition(TSubclassOf<ULyraInventoryItemDefinition> ItemDef, int32 NumToConsume);
-
-	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category=Inventory)
-	bool CanAddItemDefinition(TSubclassOf<ULyraInventoryItemDefinition> ItemDef, int32 StackCount = 1);
-
-	int32 GetTotalItemCountByDefinition(TSubclassOf<ULyraInventoryItemDefinition> ItemDef) const;
-== GPT
-	UItemInstance* GetItemAt(int32 X, int32 Y) const
-	bool CanPlaceItem(UItemInstance* Item, int32 StartX, int32 StartY) const;
-	bool PlaceItem(UItemInstance* Item, int32 StartX, int32 StartY);
-	bool RemoveItem(UItemInstance* Item);
-
-== TD-RPG
-	bool TryAddItem(ItemData, bShouldStack, bShouldUpdateInventory)
-	void AddItem(ItemData, Index, bShouldUpdateInventory)
-	DoesItemFit(ItemDimensions, InventoryIndex)
-	
-*/
