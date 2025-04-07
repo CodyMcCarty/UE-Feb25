@@ -25,6 +25,11 @@ namespace InventoryHelpers
 }
 
 #pragma region Structs
+UInventoryGridItem::UInventoryGridItem(const FObjectInitializer& ObjectInitializer)
+	: Super(ObjectInitializer)
+{
+}
+
 int32 UInventoryGridItem::GetMaxStack() const
 {
 	if (ensure(Instance))
@@ -152,6 +157,7 @@ void UInventoryGridComp::BeginPlay()
 
 bool UInventoryGridComp::AddItemAtNextAvalible(UInventoryItemInstance* NewItem)
 {
+	return false;
 	if (!NewItem) { return false; }
 	TSubclassOf<UInventoryItemDefinition> ItemDefClass = NewItem->GetItemDef();
 	if (!ItemDefClass) { return false; }
@@ -168,7 +174,7 @@ bool UInventoryGridComp::AddItemAtNextAvalible(UInventoryItemInstance* NewItem)
 		TArray<UInventoryItemInstance*> ItemStacks;
 		for (const FInventoryFastEntry& Entry : InventoryFastList.Entries)
 		{
-			Entry.get
+			// Entry.get
 		}
 	}
 }
@@ -232,12 +238,12 @@ bool UInventoryGridComp::ReplicateSubobjects(class UActorChannel* Channel, class
 
 	for (FInventoryFastEntry& Entry : InventoryFastList.Entries)
 	{
-		UInventoryItemInstance* Instance = Entry.Instance;
-
-		if (Instance && IsValid(Instance))
-		{
-			WroteSomething |= Channel->ReplicateSubobject(Instance, *Bunch, *RepFlags);
-		}
+		// UInventoryItemInstance* Instance = Entry.Instance;
+		//
+		// if (Instance && IsValid(Instance))
+		// {
+		// 	WroteSomething |= Channel->ReplicateSubobject(Instance, *Bunch, *RepFlags);
+		// }
 	}
 
 	return WroteSomething;
@@ -252,12 +258,12 @@ void UInventoryGridComp::ReadyForReplication()
 	{
 		for (const FInventoryFastEntry& Entry : InventoryFastList.Entries)
 		{
-			UInventoryItemInstance* Instance = Entry.Instance;
-
-			if (IsValid(Instance))
-			{
-				AddReplicatedSubObject(Instance);
-			}
+			// UInventoryItemInstance* Instance = Entry.Instance;
+			//
+			// if (IsValid(Instance))
+			// {
+			// 	AddReplicatedSubObject(Instance);
+			// }
 		}
 	}
 }
