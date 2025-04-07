@@ -40,7 +40,7 @@ struct FCamPawnBlueprintConfig
 	/** Used to make non-human pawns move more smoothly. Lower values are slower. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category=UserOptions, AdvancedDisplay, meta=(ClampMin=0.01f, UIMin=0.01f, UIMax=2.f, Units="times"))
 	float ProxyCameraLagSpeedMultiplier{0.33f};
-	
+
 	/** How often the client player's location is sent to the server in FPS. Lower for better performance. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category=UserOptions, meta=(ClampMin=0.1f, ClampMax=60.f, UIMin=1.f, UIMax=30.f, Units="times"))
 	float SendTransform_TimerFreq{3.f};
@@ -51,7 +51,7 @@ struct FCamPawnBlueprintConfig
 
 	/** The channel used to set the height. Should check against the ground so we don't fall through */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category=UserOptions)
-	TEnumAsByte<ECollisionChannel> TerrainHeightTrace{ECC_Visibility};
+	TEnumAsByte<ECollisionChannel> TerrainHeightTraceChannel{ECC_Visibility};
 };
 
 /** For sending a time stamp and transform. Useful in replication and roll back */
@@ -59,7 +59,7 @@ USTRUCT(BlueprintType)
 struct FTransformSnapshot
 {
 	GENERATED_BODY()
-	
+
 	UPROPERTY(VisibleAnywhere)
 	FVector_NetQuantize100 Location{FVector::ZeroVector};
 
@@ -87,9 +87,6 @@ public:
 	virtual void OnRep_PlayerState() override;
 	virtual void OnPlayerStateChanged(APlayerState* NewPlayerState, APlayerState* OldPlayerState) override;
 
-	
-
-
 protected:
 	virtual void SetupPlayerInputComponent(class UInputComponent* PlayerInputComponent) override;
 	virtual void BeginPlay() override;
@@ -107,7 +104,7 @@ protected:
 
 	UFUNCTION(Server, Unreliable)
 	void Server_SetTransform(FTransformSnapshot NewTransform);
-	
+
 	UFUNCTION()
 	void OnRep_TransformSnapshot(const FTransformSnapshot& PrevTransform);
 
@@ -124,22 +121,20 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category=UserOptions, meta=(ShowOnlyInnerProperties, DisplayName="Camera Pawn Config"))
 	FCamPawnBlueprintConfig BPConfig;
-	
+
 	UPROPERTY(VisibleAnywhere, Category=Info, ReplicatedUsing=OnRep_TransformSnapshot)
 	FTransformSnapshot TransformSnapshot;
 
-
-	
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components|Native")
 	TObjectPtr<USpringArmComponent> SpringArmComp;
-	
+
 	FTimerHandle SendTransform_TimerHandle;
 	FTimerHandle TraceForCameraHeight_TimerHandle;
-	
+
 	/** Zoom. The length of the SpringArm after interpolation. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category=Info)
 	float TargetArmLength;
-	
+
 	/** This value is calculated. based on Zoom, Min&MaxZoom, and Min&MaxMoveSpeed. Zoomed out goes faster. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category=Info)
 	float MoveSpeed{800.f};

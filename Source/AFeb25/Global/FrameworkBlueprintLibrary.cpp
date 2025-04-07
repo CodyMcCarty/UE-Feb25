@@ -8,10 +8,10 @@ void UFrameworkBlueprintLibrary::SetInputMode_RTSStyle(APlayerController* Player
 {
 	if (PlayerController)
 	{
-		FInputModeGameAndUI InputMode;
-		InputMode.SetHideCursorDuringCapture(false);
-		InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
-		PlayerController->SetInputMode(InputMode);
+		FInputModeGameAndUI GameAndUIInputMode;
+		GameAndUIInputMode.SetHideCursorDuringCapture(false);
+		GameAndUIInputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+		PlayerController->SetInputMode(GameAndUIInputMode);
 		PlayerController->SetShowMouseCursor(true);
 	}
 #if WITH_EDITOR

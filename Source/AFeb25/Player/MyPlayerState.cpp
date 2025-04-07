@@ -48,7 +48,14 @@ void AMyPlayerState::BeginPlay()
 	if (PC && PC->IsLocalController())
 	{
 		const FLinearColor PlayerColorPieId = PStateHelpers::MakePlayerColorPieId();
-		SetPlayerColor(PlayerColorPieId);
+		if (HasAuthority())
+		{
+			SetPlayerColor(PlayerColorPieId);
+		}
+		else
+		{
+			Server_SetPlayerColor(PlayerColorPieId);
+		}
 	}
 }
 

@@ -26,4 +26,6 @@ void APerson::PossessedBy(AController* NewController)
 	{
 		CachedTeamId = TeamCtrl->GetGenericTeamId();
 	}
+
+	// TODO: asdfasdf.
 }

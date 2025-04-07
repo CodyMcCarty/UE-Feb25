@@ -27,7 +27,7 @@ void AMyPlayerController::SetupInputComponent()
 	const ULocalPlayer* Lp = GetLocalPlayer();
 	UEnhancedInputLocalPlayerSubsystem* EnhancedInputSS = Lp->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>();
 	check(EnhancedInputSS);
-
+	
 	if (BPConfig.DefaultInputMapping)
 	{
 		EnhancedInputSS->AddMappingContext(BPConfig.DefaultInputMapping, 0);

@@ -130,7 +130,7 @@ void ACameraPawn::SetupPlayerInputComponent(UInputComponent* PlayerInputComponen
 
 	if (BPConfig.DefaultInputMapping)
 	{
-		EnhancedInputSS->AddMappingContext(BPConfig.DefaultInputMapping, 0);
+		EnhancedInputSS->AddMappingContext(BPConfig.DefaultInputMapping, 1);
 	}
 
 	// UEnhancedInputComponent* EnhancedInputComp = CastChecked<UEnhancedInputComponent>(PlayerInputComponent);
@@ -236,7 +236,7 @@ void ACameraPawn::TraceForCameraHeight_Timer()
 	QueryParams.AddIgnoredActor(this);
 	QueryParams.bTraceComplex = false;
 	FCollisionResponseParams ResponeParams = FCollisionResponseParams::DefaultResponseParam;
-	bool bHit = GetWorld()->SweepMultiByChannel(HitResults, Start, End, FQuat::Identity, BPConfig.TerrainHeightTrace, FCollisionShape::MakeSphere(50.f));
+	bool bHit = GetWorld()->SweepMultiByChannel(HitResults, Start, End, FQuat::Identity, BPConfig.TerrainHeightTraceChannel, FCollisionShape::MakeSphere(50.f));
 
 #if WITH_EDITOR
 	if (SpringArmComp->bDrawDebugLagMarkers)
