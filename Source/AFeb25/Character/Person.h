@@ -33,9 +33,6 @@ public:
 
 protected:
 	UPROPERTY(VisibleAnywhere, Category=Comp)
-	TObjectPtr<UInventoryGridComp> InventoryComp;
-
-	UPROPERTY(VisibleAnywhere, Category=Comp)
 	TObjectPtr<USelectionComp> SelectionComp;
 
 	UPROPERTY(Replicated, VisibleInstanceOnly, BlueprintReadOnly, Category=Info)
