@@ -7,6 +7,8 @@
 
 #include "MyPlayerController.generated.h"
 
+struct FInputActionInstance;
+class UInputAction;
 class UInputMappingContext;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnPCtrlActorSignature, AActor*, NewActor, AActor*, PrevActor);
@@ -19,6 +21,12 @@ struct FPCtrlBlueprintConfig
 	/** If supplied, will be added with 0 priority. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
 	TObjectPtr<UInputMappingContext> DefaultInputMapping;
+
+	UPROPERTY(EditDefaultsOnly)
+	TObjectPtr<UInputAction> Input_LeftClick;
+
+	UPROPERTY(EditDefaultsOnly)
+	TObjectPtr<UInputAction> Input_RightClick;
 };
 
 /**
@@ -50,11 +58,15 @@ public:
 	void SetSelectedMembers(TArray<APawn*> InMembers);
 
 protected:
+	void LeftClickStarted(const FInputActionInstance& Instance);
+	void LeftClickTriggered(const FInputActionInstance& Instance);
+	void LeftClickComplete(const FInputActionInstance& Instance);
+	
+	UPROPERTY(ReplicatedUsing=OnRep_ClickedActor, VisibleInstanceOnly, Getter, Setter, Category=Info)
+	TObjectPtr<AActor> ClickedActor{};
+	
 	UPROPERTY(VisibleInstanceOnly, Getter, Setter, Category=Info)
 	TArray<APawn*> SelectedMembers{};
-
-	UPROPERTY(ReplicatedUsing=OnRep_ClickedActor, VisibleInstanceOnly, Category=Info)
-	TObjectPtr<AActor> ClickedActor{};
 
 public:
 	UFUNCTION(BlueprintCallable, Category=PController)
@@ -63,6 +75,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category=PController)
 	TArray<APawn*> GetSelectedMembers() const { return SelectedMembers; }
 
+	UFUNCTION(BlueprintCallable, Category=PController, meta=(Keywords="Get Hit Result Under Cursor"))
+	AActor* GetSelectableActorUnderCursor() const;
+
 protected:
 	UFUNCTION(Server, Reliable)
 	void Server_SetClickedActor(AActor* NewClickedActor);
@@ -70,3 +85,5 @@ protected:
 	UFUNCTION(BlueprintCallable, Category=PController)
 	void OnRep_ClickedActor(AActor* PrevClickedActor);
 };
+
+

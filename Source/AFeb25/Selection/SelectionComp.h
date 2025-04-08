@@ -31,6 +31,7 @@ public:
 	FOnSectionCompPStateSignature OnSelectingPlayerChanged;
 
 protected:
+	
 	UFUNCTION()
 	void OnRep_SelectingPlayer(APlayerState* PrevPlayer);
 

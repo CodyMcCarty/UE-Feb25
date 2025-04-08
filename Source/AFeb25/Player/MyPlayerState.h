@@ -24,6 +24,7 @@ protected:
 	virtual void BeginPlay() override;
 
 public:
+	// virtual void Tick(float DeltaSeconds) override;
 	UFUNCTION(BlueprintCallable, Category=MyPState)
 	void SetPlayerColor(const FLinearColor& NewPlayerColor);
 
@@ -31,11 +32,11 @@ public:
 	FOnPlayerColorChanged OnPlayerColorChanged;
 
 protected:
-	UFUNCTION(Server, Reliable, BlueprintCallable, Category=MyPState)
+	UFUNCTION(Server, Reliable)
 	void Server_SetPlayerColor(const FLinearColor& NewPlayerColor);
 	
 	UFUNCTION()
-	void OnRep_PlayerColor();
+	void OnRep_PlayerColor(const FLinearColor& OldPlayerColor);
 
 	UPROPERTY(ReplicatedUsing=OnRep_PlayerColor, VisibleInstanceOnly, BlueprintReadOnly, Getter, Setter, Category=Info)
 	FLinearColor PlayerColor{FLinearColor::Gray};

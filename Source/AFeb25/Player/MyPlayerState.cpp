@@ -48,15 +48,24 @@ void AMyPlayerState::BeginPlay()
 	if (PC && PC->IsLocalController())
 	{
 		const FLinearColor PlayerColorPieId = PStateHelpers::MakePlayerColorPieId();
-		if (HasAuthority())
-		{
-			SetPlayerColor(PlayerColorPieId);
-		}
-		else
-		{
-			Server_SetPlayerColor(PlayerColorPieId);
-		}
+		SetPlayerColor(PlayerColorPieId);
 	}
+}
+
+void AMyPlayerState::SetPlayerColor(const FLinearColor& NewPlayerColor)
+{
+	if (NewPlayerColor.Equals(PlayerColor)) { return;}
+	
+	if (!HasAuthority())
+	{
+		Server_SetPlayerColor(NewPlayerColor);
+		// return; //~ comment to Predicatively set the color on the client.
+	}
+
+	const FLinearColor OldColor = PlayerColor;
+	PlayerColor = NewPlayerColor;
+	LOG_GAME(Log, "NewColor=%s", *NewPlayerColor.ToString());
+	OnRep_PlayerColor(OldColor);
 }
 
 void AMyPlayerState::Server_SetPlayerColor_Implementation(const FLinearColor& NewPlayerColor)
@@ -64,21 +73,7 @@ void AMyPlayerState::Server_SetPlayerColor_Implementation(const FLinearColor& Ne
 	SetPlayerColor(NewPlayerColor);
 }
 
-void AMyPlayerState::SetPlayerColor(const FLinearColor& NewPlayerColor)
-{
-	if (HasAuthority())
-	{
-		PlayerColor = NewPlayerColor;
-		LOG_GAME(Log, "NewColor=%s", *NewPlayerColor.ToString());
-		OnRep_PlayerColor();
-	}
-	else
-	{
-		Server_SetPlayerColor(NewPlayerColor);
-	}
-}
-
-void AMyPlayerState::OnRep_PlayerColor()
+void AMyPlayerState::OnRep_PlayerColor(const FLinearColor& OldPlayerColor)
 {
 	OnPlayerColorChanged.Broadcast(PlayerColor);
 }
