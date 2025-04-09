@@ -12,6 +12,7 @@ class UInputAction;
 class UInputMappingContext;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnPCtrlActorSignature, AActor*, NewActor, AActor*, PrevActor);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnPCtrlSignature);
 
 USTRUCT(BlueprintType)
 struct FPCtrlBlueprintConfig
@@ -49,41 +50,53 @@ protected:
 
 public:
 	UFUNCTION(BlueprintCallable, Category=PController)
-	void SetClickedActor(AActor* NewClickedActor);
+	void SetSelectedActor(const AActor* NewClickedActor);
 
 	UPROPERTY(BlueprintAssignable, Category=PController)
 	FOnPCtrlActorSignature OnClickedActorChanged;
+	
+	UPROPERTY(BlueprintAssignable, Category=PController)
+	FOnPCtrlSignature OnSelectedPawnsChanged;
 
 	UFUNCTION(BlueprintCallable, Category=PController)
-	void SetSelectedMembers(TArray<APawn*> InMembers);
+	void SetSelectedPawns(const TArray<APawn*>& InPawns);
 
 protected:
 	void LeftClickStarted(const FInputActionInstance& Instance);
 	void LeftClickTriggered(const FInputActionInstance& Instance);
 	void LeftClickComplete(const FInputActionInstance& Instance);
 	
-	UPROPERTY(ReplicatedUsing=OnRep_ClickedActor, VisibleInstanceOnly, Getter, Setter, Category=Info)
-	TObjectPtr<AActor> ClickedActor{};
+	UPROPERTY(ReplicatedUsing=OnRep_SelectedActor, VisibleInstanceOnly, Getter, Setter, Category=Info)
+	TObjectPtr<AActor> SelectedActor{};
 	
 	UPROPERTY(VisibleInstanceOnly, Getter, Setter, Category=Info)
-	TArray<APawn*> SelectedMembers{};
+	TArray<APawn*> SelectedPawns{};
 
 public:
 	UFUNCTION(BlueprintCallable, Category=PController)
-	AActor* GetClickedActor() const { return ClickedActor; }
+	AActor* GetSelectedActor() const { return SelectedActor; }
 
 	UFUNCTION(BlueprintCallable, Category=PController)
-	TArray<APawn*> GetSelectedMembers() const { return SelectedMembers; }
+	TArray<APawn*> GetSelectedPawns() const { return SelectedPawns; }
 
 	UFUNCTION(BlueprintCallable, Category=PController, meta=(Keywords="Get Hit Result Under Cursor"))
 	AActor* GetSelectableActorUnderCursor() const;
 
+	template <class T>
+	T* GetHudChecked() const
+	{
+		static_assert(TPointerIsConvertibleFromTo<T, AHUD>::Value, "'T' template must be derived from AHUD");
+		T* Hud = GetHUD<T>();
+		check(Hud);
+		return Hud;
+	}
+
 protected:
 	UFUNCTION(Server, Reliable)
-	void Server_SetClickedActor(AActor* NewClickedActor);
+	void Server_SetSelectedActor(const AActor* NewClickedActor);
 
 	UFUNCTION(BlueprintCallable, Category=PController)
-	void OnRep_ClickedActor(AActor* PrevClickedActor);
+	void OnRep_SelectedActor(AActor* PrevSelectedActor);
 };
 
 

@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "AFeb25/Player/MyPlayerController.h"
 #include "Components/GameFrameworkComponent.h"
 #include "SelectionComp.generated.h"
 
@@ -23,6 +24,10 @@ protected:
 
 public:
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
+	void NotifySelected(const APlayerState* PlayerState) {};
+	void NotifyReleased(const APlayerState* PlayerState) {};
+	void NotifyMarqueeHovered(const APlayerState* PlayerState) {};
+	void NotifyMarqueeReleased(const APlayerState* PlayerState) {};
 
 	UFUNCTION(BlueprintCallable, Category=SelectionComp)
 	void SetSelectingPlayer(APlayerState* NewPlayerState);
