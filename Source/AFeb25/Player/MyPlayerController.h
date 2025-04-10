@@ -8,31 +8,33 @@
 #include "MyPlayerController.generated.h"
 
 class USelectionComp;
-struct FInputActionInstance;
 class UInputAction;
 class UInputMappingContext;
+struct FInputActionInstance;
 
-DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnPCtrlActorSignature, AActor*, NewActor, AActor*, PrevActor);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnPCtrlSignature);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnPCtrlActorSignature, AActor*, NewActor, AActor*, PrevActor);
 
 USTRUCT(BlueprintType)
 struct FPCtrlBlueprintConfig
 {
 	GENERATED_BODY()
-
+	
 	/** If supplied, will be added with 0 priority. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
 	TObjectPtr<UInputMappingContext> DefaultInputMapping;
 
+	/** Is used to handle click events on actors that can be "Selected" and marquee selection. */
 	UPROPERTY(EditDefaultsOnly)
 	TObjectPtr<UInputAction> Input_LeftClick;
-
-	UPROPERTY(EditDefaultsOnly)
-	TObjectPtr<UInputAction> Input_RightClick;
+	
+	// The channel used to find actors with a selection component.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
+	TEnumAsByte<ETraceTypeQuery> SelectableActorTraceChannel{static_cast<ETraceTypeQuery>(ECC_Camera)};
 };
 
 /**
- * 
+ * todo: doc AMyPlayerController
  */
 UCLASS()
 class AFEB25_API AMyPlayerController : public ACommonishPlayerController
@@ -50,40 +52,46 @@ protected:
 	FPCtrlBlueprintConfig BPConfig;
 
 public:
-	UFUNCTION(BlueprintCallable, Category=PController)
-	void SetSelectedActor(const AActor* NewClickedActor);
-
 	UPROPERTY(BlueprintAssignable, Category=PController)
 	FOnPCtrlActorSignature OnClickedActorChanged;
-	
+
 	UPROPERTY(BlueprintAssignable, Category=PController)
 	FOnPCtrlSignature OnSelectedPawnsChanged;
 
-	UFUNCTION(BlueprintCallable, Category=PController)
-	void SetSelectedPawns(const TArray<APawn*>& InPawns);
-
 protected:
-	void LeftClickStarted(const FInputActionInstance& Instance);
-	void LeftClickTriggered(const FInputActionInstance& Instance);
-	UFUNCTION(Server, Reliable)
-	void Server_SelectionComp_SetSelectingPlayer(USelectionComp* SelectionComp, APlayerState* InPlayerState);
-	void LeftClickComplete(const FInputActionInstance& Instance);
-	
 	UPROPERTY(ReplicatedUsing=OnRep_SelectedActor, VisibleInstanceOnly, Getter, Setter, Category=Info)
 	TObjectPtr<AActor> SelectedActor{};
-	
-	UPROPERTY(VisibleInstanceOnly, Getter, Setter, Category=Info)
+
+	/** The player's "Selectable" actor. could be a pawn in his faction, an enemy, or even furniture. */
+	UFUNCTION(BlueprintCallable, Category=PController)
+	void SetSelectedActor(const AActor* NewClickedActor);
+
+	UFUNCTION()
+	void OnRep_SelectedActor(AActor* PrevSelectedActor);
+
+	UPROPERTY(VisibleInstanceOnly, Getter, Category=Info)
 	TArray<APawn*> SelectedPawns{};
+	
+	UFUNCTION()
+	void SelectedPawnSelectingPlayerChanged_Event(APlayerState* NewPlayerState, APlayerState* PrevPlayer, USelectionComp* FromSelectionComp);
+
+	void LeftClickStarted(const FInputActionInstance& Instance);
+	void LeftClickComplete(const FInputActionInstance& Instance);
+
+	
+	
+	/** Returns an actor that can be "Selected" under the cursor. */
+	UFUNCTION(BlueprintCallable, Category=PController, meta=(Keywords="Get Hit Result Under Cursor"))
+	AActor* GetSelectableActorUnderCursor() const;
 
 public:
+	/** The player's "Selectable" actor. could be a pawn in his faction, an enemy, or even furniture. */
 	UFUNCTION(BlueprintCallable, Category=PController)
 	AActor* GetSelectedActor() const { return SelectedActor; }
 
+	/** The player can have multiple pawns (characters, vehicles, animals) selected from his faction. */
 	UFUNCTION(BlueprintCallable, Category=PController)
 	TArray<APawn*> GetSelectedPawns() const { return SelectedPawns; }
-
-	UFUNCTION(BlueprintCallable, Category=PController, meta=(Keywords="Get Hit Result Under Cursor"))
-	AActor* GetSelectableActorUnderCursor() const;
 
 	template <class T>
 	T* GetHudChecked() const
@@ -98,8 +106,7 @@ protected:
 	UFUNCTION(Server, Reliable)
 	void Server_SetSelectedActor(const AActor* NewClickedActor);
 
-	UFUNCTION(BlueprintCallable, Category=PController)
-	void OnRep_SelectedActor(AActor* PrevSelectedActor);
+	UFUNCTION(Server, Reliable)
+	void Server_SelectionComp_SetSelectingPlayer(USelectionComp* SelectionComp, APlayerState* InPlayerState);
+	void SelectionComp_SetSelectingPlayer(USelectionComp* SelectionComp, APlayerState* InPlayerState);
 };
-
-

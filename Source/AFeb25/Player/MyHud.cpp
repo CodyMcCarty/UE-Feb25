@@ -30,68 +30,35 @@ void AMyHud::DrawMarquee(const EMarqueeState& MarqueeState)
 {
 	switch (MarqueeState)
 	{
-	case EMarqueeState::InitStarted: // StartMarqueeSelection
+	case EMarqueeState::InitStarted: 
 		{
 			UFrameworkBlueprintLibrary::GetMousePos(GetOwningPlayerController(), MarqueeStartMousePos);
+			OwningPlayerState = GetOwningPlayerController()->PlayerState;
 			if (!MarqueePawns.IsEmpty())
 			{
-				LOG_GAME(Warning, "MarqueePawns should be empty, but is %d", MarqueePawns.Num());
-				MarqueePawns.Reset();
-			}
-			bShouldDrawMarquee = true;
-		}
-		break;
-	case EMarqueeState::DrawingTriggeredOnGoing: // UpdateMarqueeSelection
-		{
-			
-		}
-		break;
-	case EMarqueeState::Stop: // EndMarqueeSelection
-		{
-			bShouldDrawMarquee = false;
-		}
-		break;
-	}
-	/*
-	UFrameworkBlueprintLibrary::GetMousePos(GetOwningPlayerController(), MarqueeCurrMousePos);
-	switch (MarqueeState)
-	{
-	case EMarqueeState::InitStarted:
-		{
-			MarqueeStartMousePos = MarqueeCurrMousePos;
-			
-			for (const APawn* Pawn : MarqueePawns)
-			{
-				USelectionComp* SelectionComp = USelectionComp::GetSelectionComp(Pawn);
-				if (SelectionComp)
+				LOG_GAME(Warning, "MarqueePawns should be empty, but is %d. Removing elements...", MarqueePawns.Num());
+				for (auto It = MarqueePawns.CreateIterator(); It; ++It)
 				{
-					SelectionComp->NotifyDeselected(GetOwningPlayerController()->PlayerState);
+					const APawn* MarqueePawn = *It;
+					USelectionComp* SelectionComp = USelectionComp::GetSelectionComp(MarqueePawn);
+					if (SelectionComp)
+					{
+						SelectionComp->NotifyEndMarqueeOver(OwningPlayerState);
+					}
+					It.RemoveCurrent();
 				}
 			}
-			MarqueePawns.Reset();
-		}
-		break;
-	case EMarqueeState::DrawingTriggeredOnGoing:
-		{
 			bShouldDrawMarquee = true;
 		}
+		break;
+	case EMarqueeState::DrawingTriggeredOnGoing: 
 		break;
 	case EMarqueeState::Stop:
 		{
 			bShouldDrawMarquee = false;
-			
-			for (auto It = MarqueePawns.CreateIterator(); It; ++It)
-			{
-				APawn* Pawn = *It;
-				if (!IsValid(Pawn))
-				{
-					It.RemoveCurrent();
-				}
-			}
 		}
 		break;
 	}
-	*/
 }
 
 void AMyHud::DrawMarquee_Impl()
@@ -104,78 +71,32 @@ void AMyHud::DrawMarquee_Impl()
 	DrawRect(MarqueeColor, MarqueeStartMousePos.X, MarqueeStartMousePos.Y, Width, Height);
 
 	TArray<APawn*> OutPawnsInRect{};
+	OutPawnsInRect.Reserve(10);
 	GetActorsInSelectionRectangle<APawn>(MarqueeStartMousePos, CurrMousePos, OutPawnsInRect, false);
-
 	
 	for (APawn* Pawn : OutPawnsInRect)
 	{
-		if (!IsValid(Pawn))
-		{
-			continue;
-		}
 		USelectionComp* SelectionComp = USelectionComp::GetSelectionComp(Pawn);
 		bool bCanBeMarqueeSelected = true; // todo: replace with faction system
 		if (SelectionComp && bCanBeMarqueeSelected)
 		{
 			MarqueePawns.AddUnique(Pawn);
-			SelectionComp->NotifyBeginMarqueeOver(GetOwningPlayerController()->PlayerState);
+			SelectionComp->NotifyBeginMarqueeOver(OwningPlayerState);
 		}
 	}
 
 	//~ Remove Marqueed Actors that Have left the rectangle
-	for (int i = MarqueePawns.Num() - 1; i >= 0; i--)
+	for (int32 i = MarqueePawns.Num(); i-- > 0;)
 	{
 		APawn* MarqueedPawn = MarqueePawns[i];
 		if (!OutPawnsInRect.Contains(MarqueedPawn))
 		{
-			MarqueePawns.RemoveAt(i);
 			USelectionComp* SelectionComp = USelectionComp::GetSelectionComp(MarqueedPawn);
 			if (SelectionComp)
 			{
-				SelectionComp->NotifyEndMarqueeOver(GetOwningPlayerController()->PlayerState);
+				SelectionComp->NotifyEndMarqueeOver(OwningPlayerState);
 			}
+			MarqueePawns.RemoveAt(i, EAllowShrinking::No);
 		}
 	}
-
-	
-	/*
-	// if (IsCtrlKeyDown()) { return; }
-	
-	const float Width = MarqueeCurrMousePos.X - MarqueeStartMousePos.X;
-	const float Height = MarqueeCurrMousePos.Y - MarqueeStartMousePos.Y;
-	DrawRect(MarqueeColor, MarqueeStartMousePos.X, MarqueeStartMousePos.Y, Width, Height);
-
-	//~ Add Actors under the rectangle
-	TArray<APawn*> OutPawnsInRect{};
-	GetActorsInSelectionRectangle<APawn>(MarqueeStartMousePos, MarqueeCurrMousePos, OutPawnsInRect, false);
-	for (APawn* Pawn : OutPawnsInRect)
-	{
-		if (!IsValid(Pawn))
-		{
-			continue;
-		}
-		USelectionComp* SelectionComp = USelectionComp::GetSelectionComp(Pawn);
-		bool bCanBeMarqueeSelected = true; // todo: replace with faction system
-		if (SelectionComp && bCanBeMarqueeSelected)
-		{
-			MarqueePawns.AddUnique(Pawn);
-			SelectionComp->NotifyBeginMarqueeOver(GetOwningPlayerController()->PlayerState);
-		}
-	}
-
-	//~ Remove Marqueed Actors that Have left the rectangle
-	for (int i = MarqueePawns.Num() - 1; i >= 0; i--)
-	{
-		APawn* MarqueedPawn = MarqueePawns[i];
-		if (!OutPawnsInRect.Contains(MarqueedPawn))
-		{
-			MarqueePawns.RemoveAt(i);
-			USelectionComp* SelectionComp = USelectionComp::GetSelectionComp(MarqueedPawn);
-			if (SelectionComp)
-			{
-				SelectionComp->NotifyEndMarqueeOver(GetOwningPlayerController()->PlayerState);
-			}
-		}
-	}
-	*/
 }
