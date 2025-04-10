@@ -39,7 +39,7 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category=Info)
 	TArray<APawn*> MarqueePawns{};
 
-protected:
+// protected:
 	void DrawMarquee_Impl();
 
 
@@ -48,7 +48,7 @@ protected:
 
 
 	FIntPoint MarqueeStartMousePos;
-	FIntPoint MarqueeCurrMousePos;
+	// FIntPoint MarqueeCurrMousePos;
 	bool bShouldDrawMarquee{false};
 
 };

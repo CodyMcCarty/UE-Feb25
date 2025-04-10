@@ -32,7 +32,7 @@ public:
 	// virtual void Tick(float DeltaTime) override;
 
 protected:
-	UPROPERTY(VisibleAnywhere, Category=Comp)
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category=Comp)
 	TObjectPtr<USelectionComp> SelectionComp;
 
 	UPROPERTY(Replicated, VisibleInstanceOnly, BlueprintReadOnly, Category=Info)

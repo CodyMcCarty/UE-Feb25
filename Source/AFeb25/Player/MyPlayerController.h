@@ -7,6 +7,7 @@
 
 #include "MyPlayerController.generated.h"
 
+class USelectionComp;
 struct FInputActionInstance;
 class UInputAction;
 class UInputMappingContext;
@@ -64,6 +65,8 @@ public:
 protected:
 	void LeftClickStarted(const FInputActionInstance& Instance);
 	void LeftClickTriggered(const FInputActionInstance& Instance);
+	UFUNCTION(Server, Reliable)
+	void Server_SelectionComp_SetSelectingPlayer(USelectionComp* SelectionComp, APlayerState* InPlayerState);
 	void LeftClickComplete(const FInputActionInstance& Instance);
 	
 	UPROPERTY(ReplicatedUsing=OnRep_SelectedActor, VisibleInstanceOnly, Getter, Setter, Category=Info)

@@ -24,18 +24,36 @@ protected:
 
 public:
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
-	void NotifySelected(const APlayerState* PlayerState) {};
-	void NotifyReleased(const APlayerState* PlayerState) {};
-	void NotifyMarqueeHovered(const APlayerState* PlayerState) {};
-	void NotifyMarqueeReleased(const APlayerState* PlayerState) {};
+	// void NotifySelected(APlayerState* PlayerState);
+	// void NotifyDeselected(APlayerState* PlayerState);
+	void NotifyBeginMarqueeOver(APlayerState* PlayerState);
+	void NotifyEndMarqueeOver(APlayerState* PlayerState);
 
-	UFUNCTION(BlueprintCallable, Category=SelectionComp)
+	UPROPERTY(BlueprintAssignable, Category=SelectionComp)
+	FOnSectionCompPStateSignature OnSelected;
+	
+	UPROPERTY(BlueprintAssignable, Category=SelectionComp)
+	FOnSectionCompPStateSignature OnDeselected;
+	
+	UPROPERTY(BlueprintAssignable, Category=SelectionComp)
+	FOnSectionCompPStateSignature OnBeginMarqueeOver;
+	
+	UPROPERTY(BlueprintAssignable, Category=SelectionComp)
+	FOnSectionCompPStateSignature OnEndMarqueeOver;
+	
+
+
+
+
+
+	
+	UFUNCTION(BlueprintCallable, Category=SelectionComp) // todo: blueprint auth only, it is a component with no net owner. How does narrative, shooter do it?
 	void SetSelectingPlayer(APlayerState* NewPlayerState);
 
 	UPROPERTY(BlueprintAssignable, Category=SelectionComp)
 	FOnSectionCompPStateSignature OnSelectingPlayerChanged;
 
-protected:
+// protected:
 	
 	UFUNCTION()
 	void OnRep_SelectingPlayer(APlayerState* PrevPlayer);

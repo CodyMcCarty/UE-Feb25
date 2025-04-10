@@ -42,7 +42,7 @@ void AMyPlayerController::GetLifetimeReplicatedProps(TArray<class FLifetimePrope
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 
-	DOREPLIFETIME_CONDITION(AMyPlayerController, SelectedActor, COND_SkipOwner)
+	DOREPLIFETIME(AMyPlayerController, SelectedActor)
 }
 
 void AMyPlayerController::SetupInputComponent()
@@ -58,7 +58,7 @@ void AMyPlayerController::SetupInputComponent()
 	EnhancedInputSS->AddMappingContext(BPConfig.DefaultInputMapping, 0);
 
 	UEnhancedInputComponent* EnhancedInputComp = CastChecked<UEnhancedInputComponent>(InputComponent);
-		
+
 	check(BPConfig.Input_LeftClick);
 	EnhancedInputComp->BindAction(BPConfig.Input_LeftClick, ETriggerEvent::Started, this, &ThisClass::LeftClickStarted);
 	EnhancedInputComp->BindAction(BPConfig.Input_LeftClick, ETriggerEvent::Triggered, this, &ThisClass::LeftClickTriggered);
@@ -80,7 +80,7 @@ void AMyPlayerController::SetSelectedActor(const AActor* NewClickedActor)
 
 	AActor* PrevClickedActor = SelectedActor;
 	SelectedActor = const_cast<AActor*>(NewClickedActor);
-	
+
 	OnRep_SelectedActor(PrevClickedActor);
 }
 
@@ -97,12 +97,65 @@ void AMyPlayerController::SetSelectedPawns(const TArray<APawn*>& InPawns)
 
 void AMyPlayerController::LeftClickStarted(const FInputActionInstance& Instance)
 {
-	// todo: clean this up.
 	AActor* ActorClicked = GetSelectableActorUnderCursor();
 	USelectionComp* SelectionCompClicked = USelectionComp::GetSelectionComp(ActorClicked);
 	APawn* PawnClicked = ActorClicked ? Cast<APawn>(ActorClicked) : nullptr; // todo: do I need the ternary? or can I cast a nullptr
-	bool bIsMyFaction = true; // todo: wait on faction system.
+	bool bActorIsMyFaction = IsValid(ActorClicked); // todo: wait on faction system.
 	bool bIsShiftKeyDown = PControllerHelpers::IsShiftKeyDown(this);
+
+	// If I clicked on a pawn InMyFaction without shift?		Clear SelectedPawns, SetSelectedActor(ActorClicked)
+	// If I clicked on a pawn InMyFaction with shift?			SetSelectedActor(ActorClicked)
+	// If I clicked on a pawn !InMyFaction?						SetSelectedActor(ActorClicked)
+	// If I clicked on a chest, door, other selectable object?	SetSelectedActor(ActorClicked)
+	// If I click on nothing? StartMarquee
+
+	if (!SelectionCompClicked)
+	{
+		AMyHud* MyHud = GetHudChecked<AMyHud>();
+		MyHud->DrawMarquee(EMarqueeState::InitStarted);
+		return;
+	}
+
+	SetSelectedActor(ActorClicked);
+
+	if (PawnClicked && bActorIsMyFaction)
+	{
+		if (!bIsShiftKeyDown)
+		{
+			//~ clear SelectedPawns
+			for (const APawn* SelectedPawn : SelectedPawns)
+			{
+				USelectionComp* PawnSelectionComp = USelectionComp::GetSelectionComp(SelectedPawn);
+				if (HasAuthority()) //~ the player on the listen server
+				{
+					PawnSelectionComp->SetSelectingPlayer(nullptr);
+				}
+				else
+				{
+					Server_SelectionComp_SetSelectingPlayer(PawnSelectionComp, nullptr);
+				}
+			}
+			SelectedPawns.Reset();
+		}
+
+		SelectedPawns.Add(PawnClicked);
+		USelectionComp* PawnSelectionComp = USelectionComp::GetSelectionComp(PawnClicked);
+		if (HasAuthority()) //~ the player on the listen server
+		{
+			PawnSelectionComp->SetSelectingPlayer(PlayerState);
+		}
+		else
+		{
+			Server_SelectionComp_SetSelectingPlayer(PawnSelectionComp, PlayerState);
+		}
+
+		LOG_GAME(Log, "Selected Pawns Changed");
+		OnSelectedPawnsChanged.Broadcast();
+	}
+
+
+	/*
+	// todo: clean this up.
 
 	//[x] SetSelectedActor(): 	#shift,	&selectionComp	&actor,	#pawn,	#bIsMyFaction
 	//[x] SelectedPawns.Empty:	!shift,	&selectionComp	#actor,	&pawn,	&bIsMyFaction
@@ -125,7 +178,7 @@ void AMyPlayerController::LeftClickStarted(const FInputActionInstance& Instance)
 			for (const APawn* SelectedPawn : SelectedPawns)
 			{
 				USelectionComp* PawnSelectionComp = USelectionComp::GetSelectionComp(SelectedPawn);
-				PawnSelectionComp->NotifyReleased(PlayerState);
+				PawnSelectionComp->NotifyDeselected(PlayerState);
 			}
 			SelectedPawns.Reset();
 		}
@@ -140,23 +193,109 @@ void AMyPlayerController::LeftClickStarted(const FInputActionInstance& Instance)
 	//~ Let Hud know.
 	AMyHud* MyHud = GetHudChecked<AMyHud>();
 	MyHud->DrawMarquee(EMarqueeState::InitStarted);
-	
+	*/
 }
 
 // todo: review UE TArray Container. RemoveAll, Empty, IsEmpty, Move, etc.
 
 void AMyPlayerController::LeftClickTriggered(const FInputActionInstance& Instance)
 {
+	/*
 	//~ PrepHud
 	AMyHud* MyHud = GetHUD<AMyHud>();
 	if (MyHud)
 	{
 		MyHud->DrawMarquee(EMarqueeState::DrawingTriggeredOnGoing);
 	}
+	*/
+}
+
+void AMyPlayerController::Server_SelectionComp_SetSelectingPlayer_Implementation(USelectionComp* SelectionComp, APlayerState* InPlayerState)
+{
+	SelectionComp->SetSelectingPlayer(InPlayerState);
 }
 
 void AMyPlayerController::LeftClickComplete(const FInputActionInstance& Instance)
 {
+	AMyHud* MyHud = GetHudChecked<AMyHud>();
+	bool bWasDrawingMarquee = MyHud->bShouldDrawMarquee;
+	if (bWasDrawingMarquee)
+	{
+		MyHud->DrawMarquee(EMarqueeState::Stop);
+	}
+
+	// AActor* ActorClicked = GetSelectableActorUnderCursor();
+	// USelectionComp* SelectionCompClicked = USelectionComp::GetSelectionComp(ActorClicked);
+	// APawn* PawnClicked = ActorClicked ? Cast<APawn>(ActorClicked) : nullptr; // todo: do I need the ternary? or can I cast a nullptr
+	// bool bIsMyFaction = true; // todo: wait on faction system.
+	bool bIsShiftKeyDown = PControllerHelpers::IsShiftKeyDown(this);
+
+# if 1
+	//~ consume MarqueePawns
+	TArray<APawn*> MarqueePawns = MoveTemp(MyHud->MarqueePawns);
+	if (!MarqueePawns.IsEmpty())
+	{
+		// clear SelectedPawns
+		if (!bIsShiftKeyDown)
+		{
+			for (const APawn* SelectedPawn : SelectedPawns)
+			{
+				USelectionComp* PawnSelectionComp = USelectionComp::GetSelectionComp(SelectedPawn);
+				if (HasAuthority()) //~ the player on the listen server
+				{
+					PawnSelectionComp->SetSelectingPlayer(nullptr);
+				}
+				else
+				{
+					Server_SelectionComp_SetSelectingPlayer(PawnSelectionComp, nullptr);
+				}
+			}
+			SelectedPawns.Reset(MarqueePawns.Num());
+		}
+		
+		for (const APawn* MarqueePawn : MarqueePawns)
+		{
+			USelectionComp* PawnSelectionComp = USelectionComp::GetSelectionComp(MarqueePawn);
+			if (HasAuthority()) //~ the player on the listen server
+			{
+				PawnSelectionComp->SetSelectingPlayer(PlayerState);
+			}
+			else
+			{
+				Server_SelectionComp_SetSelectingPlayer(PawnSelectionComp, PlayerState);
+			}
+		}
+		
+		SelectedPawns.Append(MarqueePawns);
+		SetSelectedActor(SelectedPawns[0]);
+		LOG_GAME(Log, "Selected Pawns Changed");
+		OnSelectedPawnsChanged.Broadcast();
+	}
+#endif
+
+	// for (const APawn* MarqueePawn : MyHud->MarqueePawns)
+	// {
+	// 	USelectionComp* SelectionComp = USelectionComp::GetSelectionComp(MarqueePawn);
+	// 	SelectionComp->NotifyEndMarqueeOver(PlayerState);
+	// }
+	// SelectedPawns.Reset(MyHud->MarqueePawns.Num());
+	// SelectedPawns = MoveTemp(MyHud->MarqueePawns);
+	// OnSelectedPawnsChanged.Broadcast();
+	// for (const APawn* SelectedPawn : SelectedPawns)
+	// {
+	// 	USelectionComp* SelectionComp = USelectionComp::GetSelectionComp(SelectedPawn);
+	// 	if (HasAuthority())
+	// 	{
+	// 		SelectionComp->SetSelectingPlayer(PlayerState);
+	// 	}
+	// 	else
+	// 	{
+	// 		Server_SelectionComp_SetSelectingPlayer(PlayerState, SelectionComp);
+	// 	}
+	// }
+
+
+	/*
 	// todo: if shift, add to SP and don't clear
 	//~ PrepHud
 	AMyHud* MyHud = GetHUD<AMyHud>();
@@ -174,7 +313,7 @@ void AMyPlayerController::LeftClickComplete(const FInputActionInstance& Instance
 			for (const APawn* SelectedPawn : SelectedPawns)
 			{
 				USelectionComp* SelectionComp = USelectionComp::GetSelectionComp(SelectedPawn);
-				SelectionComp->NotifyReleased(PlayerState);
+				SelectionComp->NotifyDeselected(PlayerState);
 			}
 			SelectedPawns.Reset(MyHud->MarqueePawns.Num());
 			SelectedPawns = MoveTemp(MyHud->MarqueePawns);
@@ -197,6 +336,7 @@ void AMyPlayerController::LeftClickComplete(const FInputActionInstance& Instance
 		// todo: sort after faction system
 		SetSelectedActor(SelectedPawns[0]);
 	}
+	*/
 }
 
 AActor* AMyPlayerController::GetSelectableActorUnderCursor() const
@@ -222,25 +362,34 @@ void AMyPlayerController::Server_SetSelectedActor_Implementation(const AActor* N
 
 void AMyPlayerController::OnRep_SelectedActor(AActor* PrevSelectedActor)
 {
-	if (PrevSelectedActor == SelectedActor)
-	{
-		LOG_GAME(Log, "PrevSelectedActor == SelectedActor. early return")
-		return;
-	}
-
+	if (PrevSelectedActor == SelectedActor) { return; }
+	
 	USelectionComp* NewSelectionComp = USelectionComp::GetSelectionComp(SelectedActor);
 	check(NewSelectionComp);
 	USelectionComp* PrevSelectionComp = USelectionComp::GetSelectionComp(PrevSelectedActor);
 	const FString PrevName = PrevSelectionComp ? PrevSelectionComp->GetNameAppellation().ToString() : GetNameSafe(PrevSelectedActor);
 	LOG_GAME(Log, "SelectedActor Changed. Is=%s Was=%s", *NewSelectionComp->GetNameAppellation().ToString(), *PrevName);
 
-	NewSelectionComp->NotifySelected(PlayerState);
 	OnClickedActorChanged.Broadcast(SelectedActor, PrevSelectedActor);
-	
+	// if (HasAuthority())
+	// {
+	// 	NewSelectionComp->SetSelectingPlayer(PlayerState);
+	// }
+	// else
+	// {
+	// 	Server_SelectionComp_SetSelectingPlayer(NewSelectionComp, PlayerState);
+	// }
+
 	//~ reset the prev selection
-	if (PrevSelectionComp)
-	{
-		PrevSelectionComp->NotifyReleased(PlayerState);
-	}
-	
+	// if (PrevSelectionComp)
+	// {
+	// 	if (HasAuthority())
+	// 	{
+	// 		PrevSelectionComp->SetSelectingPlayer(nullptr);
+	// 	}
+	// 	else
+	// 	{
+	// 		Server_SelectionComp_SetSelectingPlayer(PrevSelectionComp, nullptr);
+	// 	}
+	// }
 }
