@@ -9,6 +9,7 @@ AMyAIController::AMyAIController(const FObjectInitializer& ObjectInitializer)
 {
 	PrimaryActorTick.bCanEverTick = true;
 	SetGenericTeamId(BPConfig.GenericTeamId);
+	// bWantsPlayerState = true;
 }
 
 void AMyAIController::BeginPlay()
