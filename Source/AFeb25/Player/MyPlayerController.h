@@ -79,7 +79,7 @@ protected:
 	void LeftClickComplete(const FInputActionInstance& Instance);
 
 	
-	
+	// todo: this need to also return the HitResult.
 	/** Returns an actor that can be "Selected" under the cursor. */
 	UFUNCTION(BlueprintCallable, Category=PController, meta=(Keywords="Get Hit Result Under Cursor"))
 	AActor* GetSelectableActorUnderCursor() const;
