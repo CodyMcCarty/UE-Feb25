@@ -291,6 +291,7 @@ void ACameraPawn::OnRep_TransformSnapshot(const FTransformSnapshot& PrevTransfor
 void ACameraPawn::Move(FVector2D& Direction, const float Multiplier/*-1.f*/)
 {
 	Direction = Direction.GetSafeNormal() * Multiplier;
+	
 	const FRotator YawRotation(0, GetControlRotation().Yaw, 0);
 	const FVector ForwardDirection = FRotationMatrix(YawRotation).GetUnitAxis(EAxis::X);
 	const FVector RightDirection = FRotationMatrix(YawRotation).GetUnitAxis(EAxis::Y);

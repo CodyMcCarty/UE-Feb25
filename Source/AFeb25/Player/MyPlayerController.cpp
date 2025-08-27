@@ -162,6 +162,9 @@ void AMyPlayerController::LeftClickStarted(const FInputActionInstance& Instance)
 }
 
 // todo: test shift down, marquee start, shift up then marquee end.
+// FEEDBACK: SelectedPawn source of truth at SelectionComp.SelectingPlayer & remove This.SelectedPawns[], GState.PawnsInFaction[] for GetFactionPawns()
+// Use LeftMouse, set Select actor on mouse up.
+// Try wrighting all Hud logic in this class just to see how it would work.
 
 void AMyPlayerController::LeftClickComplete(const FInputActionInstance& Instance)
 {

@@ -42,14 +42,14 @@ struct FCamPawnBlueprintConfig
 	float ProxyCameraLagSpeedMultiplier{0.33f};
 
 	/** How often the client player's location is sent to the server in FPS. Lower for better performance. */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category=UserOptions, meta=(ClampMin=0.1f, ClampMax=60.f, UIMin=1.f, UIMax=30.f, Units="times"))
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category=UserOptions, AdvancedDisplay, meta=(ClampMin=0.1f, ClampMax=60.f, UIMin=1.f, UIMax=30.f, Units="times"))
 	float SendTransform_TimerFreq{3.f};
 
 	/** How often the locally controlled pawn's height is updated in FPS. Lower for better performance. */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category=UserOptions, meta=(ClampMin=0.1f, ClampMax=60.f, UIMin=1.f, UIMax=30.f, Units="times"))
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category=UserOptions, AdvancedDisplay, meta=(ClampMin=0.1f, ClampMax=60.f, UIMin=1.f, UIMax=30.f, Units="times"))
 	float TraceForCameraHeight_TimerFreq{5.f};
 
-	/** The channel used to set the height. Should check against the ground so we don't fall through */
+	/** The channel used to set the height. Should check against the ground or building floors so we don't fall through */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category=UserOptions)
 	TEnumAsByte<ECollisionChannel> TerrainHeightTraceChannel{ECC_Visibility};
 };

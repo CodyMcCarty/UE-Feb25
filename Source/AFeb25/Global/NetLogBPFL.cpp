@@ -3,6 +3,8 @@
 
 #include "NetLogBPFL.h"
 
+#include "Kismet/KismetSystemLibrary.h"
+
 DEFINE_LOG_CATEGORY(LogNetDebug);
 
 FString UNetLogBPFL::NetRoleToString(const ENetRole Role)

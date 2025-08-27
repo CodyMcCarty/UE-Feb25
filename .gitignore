@@ -59,6 +59,7 @@ Plugins/Developer/RiderLink
 # Precompiled Assets
 SourceArt/**/*.png
 SourceArt/**/*.tga
+SourceArt/
 
 # Binary Files
 Binaries/*
